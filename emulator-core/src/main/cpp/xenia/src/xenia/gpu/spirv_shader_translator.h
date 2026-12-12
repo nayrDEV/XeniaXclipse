@@ -1218,6 +1218,20 @@ class SpirvShaderTranslator : public ShaderTranslator {
                ? 1
                : draw_resolution_scale_y_;
   }
+  float GetCurrentHostToGuestScaleX() const {
+    if (is_pixel_shader() && draw_resolution_scale_x_ > 1 &&
+        GetSpirvShaderModification().pixel.resolution_scale_native) {
+      return 1.0f;
+    }
+    return host_to_guest_scale_x_;
+  }
+  float GetCurrentHostToGuestScaleY() const {
+    if (is_pixel_shader() && draw_resolution_scale_y_ > 1 &&
+        GetSpirvShaderModification().pixel.resolution_scale_native) {
+      return 1.0f;
+    }
+    return host_to_guest_scale_y_;
+  }
 
   // For safety with different drivers (even though fragment shader interlock in
   // SPIR-V only has one control flow requirement - that both begin and end must

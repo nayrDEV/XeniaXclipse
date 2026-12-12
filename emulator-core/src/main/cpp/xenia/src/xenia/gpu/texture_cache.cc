@@ -47,11 +47,10 @@ DEFINE_int32(
     "GPU");
 DEFINE_bool(
     render_scale_075x, false,
-    "EXPERIMENTAL phase 1: allocate host render targets for the 3/4 host "
-    "render scale (720p guest -> 960x540 host), keeping the guest resolution "
-    "at 1280x720. The resolve upscale back to the guest size is not "
-    "implemented yet, so the image may be incorrect when enabled. 3/4 keeps "
-    "the EDRAM tile grid integral (80x16 -> 60x12).",
+    "Render host targets at 3/4 scale (960x540 host for 1280x720 guest) with "
+    "direct resolve upscale back to 720p. Cuts fragment/fill-rate load by "
+    "43.75% while keeping the Xbox 360 EDRAM tile grid integral (60x12). "
+    "Off by default (native 720p).",
     "GPU");
 DEFINE_uint32(
     texture_cache_memory_limit_soft, 384,

@@ -113,9 +113,11 @@ DECLARE_bool(merge_tiling_bands_call_sites);
 DECLARE_bool(merge_tiling_bands_log);
 DECLARE_bool(vulkan_direct_host_resolve_4px);
 DECLARE_bool(vulkan_direct_host_resolve_texture_only);
+DECLARE_bool(vulkan_direct_host_resolve_color_texture_only);
 DECLARE_bool(vulkan_direct_host_resolve_prepromote);
 DECLARE_bool(vulkan_direct_host_resolve_format_alias);
 DECLARE_bool(vulkan_direct_host_resolve_owned_rects);
+DECLARE_bool(vulkan_direct_host_resolve_depth_owned_rects);
 DECLARE_bool(vulkan_direct_host_resolve_to_texture);
 DECLARE_bool(vulkan_direct_host_resolve_storage_format);
 DECLARE_bool(vulkan_direct_host_resolve_7e3_variant);
@@ -792,9 +794,16 @@ void PollDebugPropertyOverrides(CommandProcessor& command_processor) {
   PollDebugPropertyOverride("debug.xendroid.resolve_owned_rects",
                             "vulkan_direct_host_resolve_owned_rects",
                             cvars::vulkan_direct_host_resolve_owned_rects);
+  PollDebugPropertyOverride("debug.xendroid.resolve_depth_owned_rects",
+                            "vulkan_direct_host_resolve_depth_owned_rects",
+                            cvars::vulkan_direct_host_resolve_depth_owned_rects);
   PollDebugPropertyOverride("debug.xendroid.resolve_texture_only",
                             "vulkan_direct_host_resolve_texture_only",
                             cvars::vulkan_direct_host_resolve_texture_only);
+  PollDebugPropertyOverride(
+      "debug.xendroid.resolve_color_texture_only",
+      "vulkan_direct_host_resolve_color_texture_only",
+      cvars::vulkan_direct_host_resolve_color_texture_only);
   PollDebugPropertyOverride("debug.xendroid.resolve_prepromote",
                             "vulkan_direct_host_resolve_prepromote",
                             cvars::vulkan_direct_host_resolve_prepromote);
@@ -7402,11 +7411,16 @@ void VulkanCommandProcessor::SubmitBarriersAndEnterRenderTargetCacheRenderPass(
     // instead of four, and no multisampled storage is allocated.
     VkMultisampledRenderToSingleSampledInfoEXT
         multisampled_render_to_single_sampled_info = {};
-    const xenos::MsaaSamples draw_host_msaa =
-        render_target_cache_->last_update_render_pass_key().GetHostMsaaSamples();
+    const auto& r2ss_rp_key = render_target_cache_->last_update_render_pass_key();
+    const xenos::MsaaSamples draw_host_msaa = r2ss_rp_key.GetHostMsaaSamples();
     if (render_target_cache_->msaa_render_to_single_sampled() &&
         (color_attachment_count || has_depth) &&
         draw_host_msaa != xenos::MsaaSamples::k1X) {
+      const resolve_opts::MultisampleRasterizationConfig r2ss_cfg =
+          resolve_opts::ResolveMultisampleRasterizationConfig(
+              uint32_t(draw_host_msaa), /*single_sample_storage=*/false,
+              render_target_cache_->IsMsaa2xSupported(
+                  r2ss_rp_key.depth_and_color_used != 0));
       multisampled_render_to_single_sampled_info.sType =
           VK_STRUCTURE_TYPE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_INFO_EXT;
       multisampled_render_to_single_sampled_info.pNext =
@@ -7414,8 +7428,7 @@ void VulkanCommandProcessor::SubmitBarriersAndEnterRenderTargetCacheRenderPass(
       multisampled_render_to_single_sampled_info
           .multisampledRenderToSingleSampledEnable = VK_TRUE;
       multisampled_render_to_single_sampled_info.rasterizationSamples =
-          VkSampleCountFlagBits(uint32_t(1)
-                                << uint32_t(draw_host_msaa));
+          VkSampleCountFlagBits(r2ss_cfg.rasterization_samples);
       rendering_info.pNext =
           &multisampled_render_to_single_sampled_info;
     }
@@ -9537,7 +9550,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type,
             (ras_samples == 4u && shader_object_config.sample_mask == 0b1001u);
         if (sample_locations::CanUseCustomSampleLocationsForSamples(
                 sl_caps, ras_samples, is_fsi,
-                render_target_cache_->msaa_single_sample_rasterization())) {
+                render_target_cache_->msaa_single_sample_storage())) {
           sample_locations::SampleLocation2D mapped[4] = {};
           const uint32_t mapped_count =
               sample_locations::BuildXenosHostSampleLocations(
@@ -14610,12 +14623,27 @@ void VulkanCommandProcessor::UpdateDynamicState(
   auto pa_sc_window_offset = regs.Get<reg::PA_SC_WINDOW_OFFSET>();
 
   // Viewport.
+  const RenderScale host_render_scale =
+      render_target_cache_->host_render_scale();
+  const bool host_downscaled = host_render_scale.IsDownscale();
+  const float host_scale_float = host_render_scale.ToFloat();
   VkViewport viewport;
   if (viewport_info.xy_extent[0] && viewport_info.xy_extent[1]) {
     viewport.x = float(viewport_info.xy_offset[0]);
     viewport.y = float(viewport_info.xy_offset[1]);
     viewport.width = float(viewport_info.xy_extent[0]);
     viewport.height = float(viewport_info.xy_extent[1]);
+    // merge_tiling_bands: a draw first executed in a later band, placed at its
+    // rows of the render targets as tall as the screen.
+    if (tiling_band_draw_y_offset_) {
+      viewport.y += float(tiling_band_draw_y_offset_);
+    }
+    if (host_downscaled) {
+      viewport.x *= host_scale_float;
+      viewport.y *= host_scale_float;
+      viewport.width = std::max(1.0f, viewport.width * host_scale_float);
+      viewport.height = std::max(1.0f, viewport.height * host_scale_float);
+    }
   } else {
     // Vulkan viewport width must be greater than 0.0f, but the Xenia  viewport
     // may be empty for various reasons - set the viewport to outside the
@@ -14627,12 +14655,6 @@ void VulkanCommandProcessor::UpdateDynamicState(
   }
   viewport.minDepth = viewport_info.z_min;
   viewport.maxDepth = viewport_info.z_max;
-  // merge_tiling_bands: a draw first executed in a later band, placed at its
-  // rows of the render targets as tall as the screen.
-  if (tiling_band_draw_y_offset_ && viewport_info.xy_extent[0] &&
-      viewport_info.xy_extent[1]) {
-    viewport.y += float(tiling_band_draw_y_offset_);
-  }
   SetViewport(viewport);
 
   // Scissor.
@@ -14660,6 +14682,18 @@ void VulkanCommandProcessor::UpdateDynamicState(
             tiling_band_draw_expand_scissor_);
     scissor_rect.offset.y = adjusted.offset_y;
     scissor_rect.extent.height = adjusted.extent_height;
+  }
+  if (host_downscaled) {
+    const uint32_t x0 = host_render_scale.Apply(uint32_t(scissor_rect.offset.x));
+    const uint32_t y0 = host_render_scale.Apply(uint32_t(scissor_rect.offset.y));
+    const uint32_t x1 = host_render_scale.ApplyCeil(
+        uint32_t(scissor_rect.offset.x) + scissor_rect.extent.width);
+    const uint32_t y1 = host_render_scale.ApplyCeil(
+        uint32_t(scissor_rect.offset.y) + scissor_rect.extent.height);
+    scissor_rect.offset.x = int32_t(x0);
+    scissor_rect.offset.y = int32_t(y0);
+    scissor_rect.extent.width = x1 > x0 ? (x1 - x0) : 0u;
+    scissor_rect.extent.height = y1 > y0 ? (y1 - y0) : 0u;
   }
   SetScissor(scissor_rect);
 

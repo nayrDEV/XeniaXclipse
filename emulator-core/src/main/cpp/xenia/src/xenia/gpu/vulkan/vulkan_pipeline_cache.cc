@@ -406,6 +406,12 @@ VulkanPipelineCache::VulkanPipelineCache(
 
 VulkanPipelineCache::~VulkanPipelineCache() { Shutdown(); }
 
+static float ComputeHostToGuestScale(RenderScale host_render_scale,
+                                     uint32_t draw_resolution_scale) {
+  return host_render_scale.IsDownscale() ? host_render_scale.InverseFloat()
+                                         : 1.0f / float(draw_resolution_scale);
+}
+
 std::unique_ptr<SpirvShaderTranslator> VulkanPipelineCache::CreateTranslator()
     const {
   const ui::vulkan::VulkanDevice* const vulkan_device =
@@ -413,13 +419,16 @@ std::unique_ptr<SpirvShaderTranslator> VulkanPipelineCache::CreateTranslator()
   bool edram_fragment_shader_interlock =
       render_target_cache_.GetPath() ==
       RenderTargetCache::Path::kPixelShaderInterlock;
+  const uint32_t draw_res_x = render_target_cache_.draw_resolution_scale_x();
+  const uint32_t draw_res_y = render_target_cache_.draw_resolution_scale_y();
+  const RenderScale host_render_scale = render_target_cache_.host_render_scale();
   return std::make_unique<SpirvShaderTranslator>(
       SpirvShaderTranslator::Features(vulkan_device),
       render_target_cache_.msaa_2x_attachments_supported(),
       render_target_cache_.msaa_2x_no_attachments_supported(),
-      edram_fragment_shader_interlock,
-      render_target_cache_.draw_resolution_scale_x(),
-      render_target_cache_.draw_resolution_scale_y());
+      edram_fragment_shader_interlock, draw_res_x, draw_res_y,
+      ComputeHostToGuestScale(host_render_scale, draw_res_x),
+      ComputeHostToGuestScale(host_render_scale, draw_res_y));
 }
 
 bool VulkanPipelineCache::precise_interpolation_supported() const {
@@ -2376,15 +2385,9 @@ void VulkanPipelineCache::TranslateShadersForStorage(
   uint32_t draw_res_y = render_target_cache_.draw_resolution_scale_y();
   const RenderScale host_render_scale = render_target_cache_.host_render_scale();
   const float host_to_guest_scale_x =
-      host_render_scale.IsDownscale()
-          ? float(host_render_scale.denominator) /
-                float(host_render_scale.numerator)
-          : 1.0f / float(draw_res_x);
+      ComputeHostToGuestScale(host_render_scale, draw_res_x);
   const float host_to_guest_scale_y =
-      host_render_scale.IsDownscale()
-          ? float(host_render_scale.denominator) /
-                float(host_render_scale.numerator)
-          : 1.0f / float(draw_res_y);
+      ComputeHostToGuestScale(host_render_scale, draw_res_y);
 
   auto translate_function = [this, &translations_to_do, &translation_index,
                              &translations_completed, vulkan_device,
@@ -3704,7 +3707,7 @@ bool VulkanPipelineCache::EnsurePipelineCreated(
     if (sample_locations::CanUseCustomSampleLocationsForSamples(
             sl_caps, msaa_cfg.rasterization_samples,
             edram_fragment_shader_interlock,
-            render_target_cache_.msaa_single_sample_rasterization())) {
+            render_target_cache_.msaa_single_sample_storage())) {
       sample_locations::SampleLocation2D mapped[4] = {};
       const uint32_t mapped_count =
           sample_locations::BuildXenosHostSampleLocations(

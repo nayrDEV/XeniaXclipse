@@ -4696,10 +4696,11 @@ void SpirvShaderTranslator::StartFragmentShaderInMain() {
     }
     // The host render target may be at a different resolution than the guest
     // (2x upscale or 3/4 downscale). vPos must be in guest pixels.
-    if (host_to_guest_scale_x_ != 1.0f) {
+    const float current_host_to_guest_x = GetCurrentHostToGuestScaleX();
+    if (current_host_to_guest_x != 1.0f) {
       param_gen_x_coordinate = builder_->createBinOp(
           spv::OpFMul, type_float_, param_gen_x_coordinate,
-          builder_->makeFloatConstant(host_to_guest_scale_x_));
+          builder_->makeFloatConstant(current_host_to_guest_x));
     }
     spv::Id param_gen_x = builder_->createUnaryBuiltinCall(
         type_float_, ext_inst_glsl_std_450_, GLSLstd450FAbs,
@@ -4742,10 +4743,11 @@ void SpirvShaderTranslator::StartFragmentShaderInMain() {
           spv::OpFMul, type_float_, param_gen_y_coordinate,
           builder_->makeFloatConstant(0.5f));
     }
-    if (host_to_guest_scale_y_ != 1.0f) {
+    const float current_host_to_guest_y = GetCurrentHostToGuestScaleY();
+    if (current_host_to_guest_y != 1.0f) {
       param_gen_y_coordinate = builder_->createBinOp(
           spv::OpFMul, type_float_, param_gen_y_coordinate,
-          builder_->makeFloatConstant(host_to_guest_scale_y_));
+          builder_->makeFloatConstant(current_host_to_guest_y));
     }
     spv::Id param_gen_y = builder_->createUnaryBuiltinCall(
         type_float_, ext_inst_glsl_std_450_, GLSLstd450FAbs,

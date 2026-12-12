@@ -951,6 +951,18 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
     return msaa_render_to_single_sampled_;
   }
   RenderScale host_render_scale() const { return host_render_scale_; }
+  uint32_t ScaleHostX(uint32_t guest_x, RenderTargetKey key) const {
+    return host_render_scale_.Apply(guest_x * GetKeyScaleX(key));
+  }
+  uint32_t ScaleHostY(uint32_t guest_y, RenderTargetKey key) const {
+    return host_render_scale_.Apply(guest_y * GetKeyScaleY(key));
+  }
+  uint32_t ScaleHostEndX(uint32_t guest_x, RenderTargetKey key) const {
+    return host_render_scale_.ApplyCeil(guest_x * GetKeyScaleX(key));
+  }
+  uint32_t ScaleHostEndY(uint32_t guest_y, RenderTargetKey key) const {
+    return host_render_scale_.ApplyCeil(guest_y * GetKeyScaleY(key));
+  }
   bool rasterization_order_color_access() const {
     return rasterization_order_color_access_;
   }

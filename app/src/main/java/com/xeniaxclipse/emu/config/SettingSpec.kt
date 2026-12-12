@@ -422,7 +422,7 @@ object SettingRegistry {
             section = "GPU",
             key = "render_scale_075x",
             title = "Resolução interna 960×540 (0,75x)",
-            summary = "Experimental fase 1: render targets 960×540; o upscale de volta a 720p ainda não existe, então a imagem pode quebrar",
+            summary = "Renderiza em 960×540 (-44% pixels) com upscale direto no resolve para 720p; reduz bastante a carga da GPU em jogos pesados (imagem mais pixelada)",
             category = SettingCategory.Graphics,
             defaultValue = false,
             perGameAllowed = true,

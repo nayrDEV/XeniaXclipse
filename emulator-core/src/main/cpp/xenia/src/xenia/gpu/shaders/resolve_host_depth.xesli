@@ -40,6 +40,9 @@
 // XE_RESOLVE_HOST_TEXTURE: the texture reads the memory as k_8_8_8_8 - it gets
 // the packed depth and stencil words themselves.
 #define XE_RESOLVE_HOST_DEPTH_FLAG_TEXTURE_RAW (1u << 5u)
+// Host depth render target was downscaled by 3/4 (render_scale_075x): map guest
+// pixel coordinates back into the 3/4 host RT without an intermediate blit.
+#define XE_RESOLVE_HOST_DEPTH_FLAG_SOURCE_SCALE_075 (1u << 6u)
 
 const_buffer_begin_xe(xe_resolve_host_depth, 0, 1, b1, space0)
   uint xe_resolve_host_depth_dispatch_offset;
@@ -236,6 +239,17 @@ uint XeResolveHostDepthGet2xSampleId(
                            xe_resolve_host_depth_msaa_2x_sample_0);
 }
 
+uint2_xe XeResolveHostDepthScalePixelCoord(
+    uint2_xe pixel_coord
+    param_next_after_const_buffer_xe
+    param_const_buffer_xe(xe_resolve_host_depth)) {
+  if ((constant_xe(xe_resolve_host_depth, xe_resolve_host_depth_flags) &
+       XE_RESOLVE_HOST_DEPTH_FLAG_SOURCE_SCALE_075) != 0u) {
+    return (pixel_coord * 3u) >> 2u;
+  }
+  return pixel_coord;
+}
+
 float XeResolveHostDepthFetchDepth(
     XeResolveInfo resolve_info, uint2_xe source_sample
     param_next_after_const_buffer_xe
@@ -247,25 +261,37 @@ float XeResolveHostDepthFetchDepth(
       pass_next_after_const_buffer_xe
       pass_const_buffer_xe(xe_resolve_host_depth));
   #if XE_RESOLVE_HOST_DEPTH_MSAA_SAMPLES == 1
+    uint2_xe pixel_coord = XeResolveHostDepthScalePixelCoord(
+        source_texel
+        pass_next_after_const_buffer_xe
+        pass_const_buffer_xe(xe_resolve_host_depth));
     return texel_fetch_2d_xe(xe_resolve_host_depth_source,
-                             int2_xe(source_texel), 0).r;
+                             int2_xe(pixel_coord), 0).r;
   #elif XE_RESOLVE_HOST_DEPTH_MSAA_SAMPLES == 2
     uint sample_id = XeResolveHostDepthGet2xSampleId(
         source_texel.y
         pass_next_after_const_buffer_xe
         pass_const_buffer_xe(xe_resolve_host_depth));
+    uint2_xe pixel_coord = XeResolveHostDepthScalePixelCoord(
+        uint2_xe(source_texel.x, source_texel.y >> 1u)
+        pass_next_after_const_buffer_xe
+        pass_const_buffer_xe(xe_resolve_host_depth));
     return texel_fetch_2d_ms_xe(
         xe_resolve_host_depth_source,
-        int2_xe(source_texel.x, source_texel.y >> 1u), int(sample_id)).r;
+        int2_xe(pixel_coord), int(sample_id)).r;
   #else
     uint sample_id = (source_texel.x & 1u) | ((source_texel.y & 1u) << 1u);
     if ((constant_xe(xe_resolve_host_depth, xe_resolve_host_depth_flags) &
          XE_RESOLVE_HOST_DEPTH_FLAG_SOURCE_HOST_2X) != 0u) {
       sample_id = (sample_id >> 1u) ^ 1u;
     }
+    uint2_xe pixel_coord = XeResolveHostDepthScalePixelCoord(
+        source_texel >> 1u
+        pass_next_after_const_buffer_xe
+        pass_const_buffer_xe(xe_resolve_host_depth));
     return texel_fetch_2d_ms_xe(
         xe_resolve_host_depth_source,
-        int2_xe(source_texel.x >> 1u, source_texel.y >> 1u),
+        int2_xe(pixel_coord),
         int(sample_id)).r;
   #endif
 }
@@ -286,16 +312,24 @@ uint XeResolveHostDepthFetchStencil(
       pass_next_after_const_buffer_xe
       pass_const_buffer_xe(xe_resolve_host_depth));
   #if XE_RESOLVE_HOST_DEPTH_MSAA_SAMPLES == 1
+    uint2_xe pixel_coord = XeResolveHostDepthScalePixelCoord(
+        source_texel
+        pass_next_after_const_buffer_xe
+        pass_const_buffer_xe(xe_resolve_host_depth));
     return texel_fetch_2d_xe(xe_resolve_host_depth_stencil,
-                             int2_xe(source_texel), 0).r & 0xFFu;
+                             int2_xe(pixel_coord), 0).r & 0xFFu;
   #elif XE_RESOLVE_HOST_DEPTH_MSAA_SAMPLES == 2
     uint sample_id = XeResolveHostDepthGet2xSampleId(
         source_texel.y
         pass_next_after_const_buffer_xe
         pass_const_buffer_xe(xe_resolve_host_depth));
+    uint2_xe pixel_coord = XeResolveHostDepthScalePixelCoord(
+        uint2_xe(source_texel.x, source_texel.y >> 1u)
+        pass_next_after_const_buffer_xe
+        pass_const_buffer_xe(xe_resolve_host_depth));
     return texel_fetch_2d_ms_xe(
         xe_resolve_host_depth_stencil,
-        int2_xe(source_texel.x, source_texel.y >> 1u), int(sample_id)).r &
+        int2_xe(pixel_coord), int(sample_id)).r &
         0xFFu;
   #else
     uint sample_id = (source_texel.x & 1u) | ((source_texel.y & 1u) << 1u);
@@ -303,9 +337,13 @@ uint XeResolveHostDepthFetchStencil(
          XE_RESOLVE_HOST_DEPTH_FLAG_SOURCE_HOST_2X) != 0u) {
       sample_id = (sample_id >> 1u) ^ 1u;
     }
+    uint2_xe pixel_coord = XeResolveHostDepthScalePixelCoord(
+        source_texel >> 1u
+        pass_next_after_const_buffer_xe
+        pass_const_buffer_xe(xe_resolve_host_depth));
     return texel_fetch_2d_ms_xe(
         xe_resolve_host_depth_stencil,
-        int2_xe(source_texel.x >> 1u, source_texel.y >> 1u),
+        int2_xe(pixel_coord),
         int(sample_id)).r &
         0xFFu;
   #endif

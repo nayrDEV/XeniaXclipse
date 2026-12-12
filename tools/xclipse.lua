@@ -52,6 +52,12 @@ local PROPS = {
   "debug.xendroid.gpu_probe",
   "debug.xendroid.edram_trace",
   "debug.xendroid.bench_mark",
+  "debug.xendroid.resolve_format_alias",
+  "debug.xendroid.resolve_owned_rects",
+  "debug.xendroid.resolve_depth_owned_rects",
+  "debug.xendroid.resolve_texture_only",
+  "debug.xendroid.resolve_color_texture_only",
+  "debug.xendroid.resolve_prepromote",
 }
 
 -- Keys of the verified GOW1 performance profile (final_xclipse_v195).

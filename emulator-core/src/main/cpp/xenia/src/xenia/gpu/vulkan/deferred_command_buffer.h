@@ -1064,6 +1064,9 @@ class DeferredCommandBuffer {
     uint32_t color_attachment_count;
     bool has_depth_attachment;
     bool has_stencil_attachment;
+    // Non-zero when VK_EXT_multisampled_render_to_single_sampled is active
+    // on this rendering pass (stores VkSampleCountFlagBits).
+    uint8_t r2ss_rasterization_samples;
     // Followed by:
     // - VkRenderingAttachmentInfo[color_attachment_count] for color attachments
     // - VkRenderingAttachmentInfo for depth (if has_depth_attachment)

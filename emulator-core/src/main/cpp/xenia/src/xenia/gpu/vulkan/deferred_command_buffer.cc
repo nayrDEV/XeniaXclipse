@@ -502,6 +502,17 @@ void DeferredCommandBuffer::ExecuteStream(
         rendering_info.pColorAttachments = color_attachments;
         rendering_info.pDepthAttachment = depth_attachment;
         rendering_info.pStencilAttachment = stencil_attachment;
+#ifdef VK_EXT_multisampled_render_to_single_sampled
+        VkMultisampledRenderToSingleSampledInfoEXT r2ss_info = {};
+        if (args.r2ss_rasterization_samples != 0) {
+          r2ss_info.sType =
+              VK_STRUCTURE_TYPE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_INFO_EXT;
+          r2ss_info.multisampledRenderToSingleSampledEnable = VK_TRUE;
+          r2ss_info.rasterizationSamples =
+              VkSampleCountFlagBits(args.r2ss_rasterization_samples);
+          rendering_info.pNext = &r2ss_info;
+        }
+#endif
         dfn.vkCmdBeginRendering(command_buffer, &rendering_info);
       } break;
 
@@ -1039,7 +1050,24 @@ void DeferredCommandBuffer::CmdVkPipelineBarrier(
 
 void DeferredCommandBuffer::CmdVkBeginRendering(
     const VkRenderingInfo* rendering_info) {
-  assert_null(rendering_info->pNext);
+  uint8_t r2ss_rasterization_samples = 0;
+  for (const auto* next =
+           reinterpret_cast<const VkBaseInStructure*>(rendering_info->pNext);
+       next != nullptr; next = next->pNext) {
+#ifdef VK_EXT_multisampled_render_to_single_sampled
+    if (next->sType ==
+        VK_STRUCTURE_TYPE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_INFO_EXT) {
+      const auto* r2ss =
+          reinterpret_cast<const VkMultisampledRenderToSingleSampledInfoEXT*>(
+              next);
+      if (r2ss->multisampledRenderToSingleSampledEnable) {
+        r2ss_rasterization_samples = uint8_t(r2ss->rasterizationSamples);
+      }
+      continue;
+    }
+#endif
+    assert_always("Unsupported VkRenderingInfo::pNext structure");
+  }
 
   size_t arguments_size = xe::align(sizeof(ArgsVkBeginRendering),
                                     alignof(VkRenderingAttachmentInfo));
@@ -1065,6 +1093,7 @@ void DeferredCommandBuffer::CmdVkBeginRendering(
   args.color_attachment_count = rendering_info->colorAttachmentCount;
   args.has_depth_attachment = rendering_info->pDepthAttachment != nullptr;
   args.has_stencil_attachment = rendering_info->pStencilAttachment != nullptr;
+  args.r2ss_rasterization_samples = r2ss_rasterization_samples;
   BeginRenderAreaTracking(arguments_size, /*dynamic_rendering=*/true);
 
   if (rendering_info->colorAttachmentCount) {

@@ -4133,15 +4133,17 @@ void SpirvShaderTranslator::FSI_AlphaToMask() {
         builder_->createCompositeExtract(frag_coord, type_float_, 1);
     // Dithering uses guest pixel coordinates even when the host render target
     // is scaled (2x upscale or 3/4 downscale).
-    if (host_to_guest_scale_x_ != 1.0f) {
+    const float current_host_to_guest_x = GetCurrentHostToGuestScaleX();
+    if (current_host_to_guest_x != 1.0f) {
       frag_x_float = builder_->createBinOp(
           spv::OpFMul, type_float_, frag_x_float,
-          builder_->makeFloatConstant(host_to_guest_scale_x_));
+          builder_->makeFloatConstant(current_host_to_guest_x));
     }
-    if (host_to_guest_scale_y_ != 1.0f) {
+    const float current_host_to_guest_y = GetCurrentHostToGuestScaleY();
+    if (current_host_to_guest_y != 1.0f) {
       frag_y_float = builder_->createBinOp(
           spv::OpFMul, type_float_, frag_y_float,
-          builder_->makeFloatConstant(host_to_guest_scale_y_));
+          builder_->makeFloatConstant(current_host_to_guest_y));
     }
 
     spv::Id frag_x =
@@ -4335,15 +4337,17 @@ void SpirvShaderTranslator::FSI_AlphaToMask() {
       builder_->createCompositeExtract(frag_coord, type_float_, 0);
   spv::Id frag_y_float =
       builder_->createCompositeExtract(frag_coord, type_float_, 1);
-  if (host_to_guest_scale_x_ != 1.0f) {
+  const float current_host_to_guest_x = GetCurrentHostToGuestScaleX();
+  if (current_host_to_guest_x != 1.0f) {
     frag_x_float = builder_->createBinOp(
         spv::OpFMul, type_float_, frag_x_float,
-        builder_->makeFloatConstant(host_to_guest_scale_x_));
+        builder_->makeFloatConstant(current_host_to_guest_x));
   }
-  if (host_to_guest_scale_y_ != 1.0f) {
+  const float current_host_to_guest_y = GetCurrentHostToGuestScaleY();
+  if (current_host_to_guest_y != 1.0f) {
     frag_y_float = builder_->createBinOp(
         spv::OpFMul, type_float_, frag_y_float,
-        builder_->makeFloatConstant(host_to_guest_scale_y_));
+        builder_->makeFloatConstant(current_host_to_guest_y));
   }
 
   spv::Id frag_x =

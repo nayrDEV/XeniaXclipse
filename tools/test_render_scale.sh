@@ -28,9 +28,17 @@ static_assert(kRenderScale075.ToGuest(960) == 1280);
 static_assert(kRenderScale075.ToGuest(540) == 720);
 static_assert(kRenderScaleOne.Apply(1280) == 1280);
 static_assert(kRenderScaleOne.Apply(720) == 720);
+static_assert(kRenderScale075.ApplyCeil(1) == 1);
+static_assert(kRenderScale075.ApplyCeil(4) == 3);
+static_assert(kRenderScale075.ApplyCeil(5) == 4);
+static_assert(kRenderScale075.ApplyCeil(1280) == 960);
+static_assert(kRenderScale075.ApplyCeil(720) == 540);
+static_assert(kRenderScaleOne.ApplyCeil(1) == 1);
 
 int main() {
   assert(std::fabs(kRenderScale075.ToDouble() - 0.75) < 1e-9);
+  assert(std::fabs(kRenderScale075.ToFloat() - 0.75f) < 1e-6f);
+  assert(std::fabs(kRenderScale075.InverseFloat() - (4.0f / 3.0f)) < 1e-6f);
   assert(kRenderScale075.Apply(1) == 0);
   assert(!kRenderScale075.IsUpscale());
   return 0;

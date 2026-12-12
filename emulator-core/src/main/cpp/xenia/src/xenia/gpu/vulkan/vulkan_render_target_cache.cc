@@ -180,6 +180,14 @@ DEFINE_bool(
     "debug.xendroid.resolve_texture_only.",
     "Vulkan");
 DEFINE_bool(
+    vulkan_direct_host_resolve_color_texture_only, false,
+    "With vulkan_direct_host_resolve: for color resolves that store into a "
+    "promoted texture, skip the guest memory write and keep the result only in "
+    "the texture. Enable only for titles with readback_resolve=none where all "
+    "consumers sample through the promoted texture. Runtime override: "
+    "debug.xendroid.resolve_color_texture_only.",
+    "Vulkan");
+DEFINE_bool(
     vulkan_direct_host_resolve_owned_rects, false,
     "With vulkan_direct_host_resolve: use only source rectangles whose render "
     "target kind (color or depth) matches the resolve. EDRAM ranges currently "
@@ -189,6 +197,15 @@ DEFINE_bool(
     "depth and color tiles in the same EDRAM range, which otherwise force the "
     "staged EDRAM dump path. Runtime override: "
     "debug.xendroid.resolve_owned_rects.",
+    "Vulkan");
+DEFINE_bool(
+    vulkan_direct_host_resolve_depth_owned_rects, false,
+    "With vulkan_direct_host_resolve: depth-only safe subset of owned_rects; "
+    "drops stale aliased color padding tiles from depth resolves when at least "
+    "one depth tile is present (never skips 0-tile resolves and never touches "
+    "color resolves). Fixes UE3 shadow maps padded past tile boundaries "
+    "(448x448, 864x672, etc.) that otherwise fall back to EDRAM dump. Runtime "
+    "override: debug.xendroid.resolve_depth_owned_rects.",
     "Vulkan");
 DEFINE_bool(
     vulkan_skip_unused_stencil_resolve, false,
@@ -1268,11 +1285,13 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
   if (resolve_compute_64x1_) {
     XELOGI("VulkanRenderTargetCache: compute resolve 64x1 workgroups enabled");
   }
-  local_read_attachments_ = xendroid::ShouldEnableLocalReadAttachments(
-      cvars::vulkan_in_pass_resolve, cvars::vulkan_dynamic_rendering,
-      device_properties.dynamicRendering,
-      device_properties.dynamicRenderingLocalRead,
-      device_properties.fragmentStoresAndAtomics);
+  local_read_attachments_ =
+      !(cvars::render_scale_075x && !IsDrawResolutionScaled()) &&
+      xendroid::ShouldEnableLocalReadAttachments(
+          cvars::vulkan_in_pass_resolve, cvars::vulkan_dynamic_rendering,
+          device_properties.dynamicRendering,
+          device_properties.dynamicRenderingLocalRead,
+          device_properties.fragmentStoresAndAtomics);
   if (local_read_attachments_) {
     color_draw_stage_mask_ |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     color_draw_access_mask_ |= VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
@@ -1595,9 +1614,10 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
           ? kRenderScale075
           : kRenderScaleOne;
   if (!host_render_scale_.IsOne()) {
-    XELOGI("VulkanRenderTargetCache: host render scale 3/4 (720p guest -> "
-           "960x540 host); resolve upscale to the guest size is not "
-           "implemented yet");
+    XELOGI("VulkanRenderTargetCache: host render scale {}/{} (720p guest -> "
+           "{}x{} host) with direct/dump resolve upscale",
+           host_render_scale_.numerator, host_render_scale_.denominator,
+           host_render_scale_.Apply(1280u), host_render_scale_.Apply(720u));
   }
   if (msaa_4x_as_2x2_) {
     XELOGI("VulkanRenderTargetCache: 4x MSAA kept as 2x2 1x surfaces "
@@ -3204,9 +3224,9 @@ void VulkanRenderTargetCache::ReplicateTilingBandRenderTargetRows(
   const uint32_t guest_width = key.GetWidth();
   const uint32_t guest_height = rt.allocated_guest_height();
   const uint32_t guest_band_rows = band_rows;
-  const uint32_t width = guest_width * GetKeyScaleX(key);
-  const uint32_t height = guest_height * GetKeyScaleY(key);
-  band_rows *= GetKeyScaleY(key);
+  const uint32_t width = ScaleHostX(guest_width, key);
+  const uint32_t height = ScaleHostY(guest_height, key);
+  band_rows = ScaleHostY(band_rows, key);
   if (!band_rows || band_rows >= height) {
     return;
   }
@@ -3970,6 +3990,15 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   // Owning RT is k_8_8_8_8_GAMMA stored linear in UNORM16 while the resolve
   // re-aliases it as k_8_8_8_8 (vulkan_direct_host_resolve_gamma_alias).
   constexpr uint32_t kDirectHostResolveColorFlagSourceGammaUnorm16 = 1u << 2;
+  // Host RT was downscaled by 3/4 (render_scale_075x).
+  constexpr uint32_t kDirectHostResolveColorFlagSourceScale075 = 1u << 3;
+  // Owning RT has a different 32bpp EDRAM format than the resolve format: pack
+  // fetched pixels with the owning RT format in bits [8..11], matching
+  // DumpRenderTargets bit-for-bit.
+  constexpr uint32_t kDirectHostResolveColorFlagSourcePackFormatOverride =
+      1u << 4;
+  constexpr uint32_t kDirectHostResolveColorFlagSourcePackFormatShift = 8u;
+  constexpr uint32_t kDirectHostResolveDepthFlagSourceScale075 = 1u << 6;
 
   struct DirectHostResolveSource {
     RenderTargetKey key;
@@ -4004,7 +4033,10 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   const std::vector<ResolveCopyDumpRectangle>* resolve_rectangles =
       &dump_rectangles_;
   bool owned_rects_partial = false;
-  if (cvars::vulkan_direct_host_resolve_owned_rects) {
+  const bool filter_owned_rects =
+      cvars::vulkan_direct_host_resolve_owned_rects ||
+      (resolve_is_depth && cvars::vulkan_direct_host_resolve_depth_owned_rects);
+  if (filter_owned_rects) {
     direct_host_owned_rectangles_.clear();
     direct_host_owned_rectangles_.reserve(dump_rectangles_.size());
     for (const ResolveCopyDumpRectangle& rect : dump_rectangles_) {
@@ -4013,10 +4045,12 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
         direct_host_owned_rectangles_.push_back(rect);
       }
     }
-    resolve_rectangles = &direct_host_owned_rectangles_;
-    owned_rects_partial =
-        direct_host_owned_rectangles_.size() != dump_rectangles_.size();
     if (direct_host_owned_rectangles_.empty()) {
+      if (!cvars::vulkan_direct_host_resolve_owned_rects) {
+        // Depth-only owned_rects never skips a 0-tile resolve; fall back to
+        // normal path cleanly.
+        return reject("L4043_depth_no_owned");
+      }
       if (IsDrawResolutionScaled()) {
         return reject("no owned tiles with resolution scaling");
       }
@@ -4041,6 +4075,9 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       }
       return true;
     }
+    resolve_rectangles = &direct_host_owned_rectangles_;
+    owned_rects_partial =
+        direct_host_owned_rectangles_.size() != dump_rectangles_.size();
   }
 
   // The pipelines and the thread counts must agree - read once.
@@ -4332,6 +4369,11 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       if (color_match.encode_pwl_gamma_from_unorm16) {
         source_flags |= kDirectHostResolveColorFlagSourceGammaUnorm16;
       }
+      if (format_alias) {
+        source_flags |= kDirectHostResolveColorFlagSourcePackFormatOverride |
+                        ((uint32_t(key.GetColorFormat()) & 0xFu)
+                         << kDirectHostResolveColorFlagSourcePackFormatShift);
+      }
       if (source_is_2x2) {
         source_msaa = xenos::MsaaSamples::k4X;
       }
@@ -4345,12 +4387,14 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       const size_t color_msaa_index =
           source_is_2x2 ? kDirectHostResolveMsaa2x2Index
                         : DirectHostResolveMsaaIndex(source_msaa);
-      use_7e3_variant = full_color_7e3_variant && !source_is_uint &&
+      use_7e3_variant = full_color_7e3_variant && !format_alias &&
+                        !source_is_uint &&
                         (source_msaa == xenos::MsaaSamples::k2X ||
                          source_msaa == xenos::MsaaSamples::k4X ||
                          (format_variants &&
                           source_msaa == xenos::MsaaSamples::k1X));
-      if (!use_7e3_variant && !color_match.encode_pwl_gamma_from_unorm16 &&
+      if (!use_7e3_variant && !format_alias &&
+          !color_match.encode_pwl_gamma_from_unorm16 &&
           format_variants && !copy_shader_is_full_color && !is_64bpp &&
           !source_is_uint && four_pixels) {
         if (resolve_color_format ==
@@ -4391,6 +4435,11 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       // A 4x source stored at 2x - the shaders map the samples.
       source_flags |= resolve_is_depth ? kDirectHostResolveDepthFlagSourceHost2x
                                        : kDirectHostResolveColorFlagSourceHost2x;
+    }
+    if (host_render_scale_.IsDownscale()) {
+      source_flags |= resolve_is_depth
+                          ? kDirectHostResolveDepthFlagSourceScale075
+                          : kDirectHostResolveColorFlagSourceScale075;
     }
 
     DirectHostResolveSource source;
@@ -4801,7 +4850,9 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
             uint32_t(int32_t(resolve_info.copy_dest_y0) + texture_delta_y);
         if ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
             (cvars::vulkan_direct_host_resolve_texture_only &&
-             resolve_is_depth)) {
+             resolve_is_depth) ||
+            (cvars::vulkan_direct_host_resolve_color_texture_only &&
+             !resolve_is_depth)) {
           constants.flags |= source.is_depth
                                  ? kDirectHostResolveDepthFlagTextureOnly
                                  : kDirectHostResolveColorFlagTextureOnly;
@@ -4933,7 +4984,8 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   // directly into resident mipmap levels via vkCmdCopyImage (preserving AFBC /
   // UBWC with zero VK_IMAGE_USAGE_STORAGE_BIT and zero reloads on the next
   // draw, including dest_base != 0 32x32 macro-tile offsets).
-  if (!resolve_is_depth && !IsDrawResolutionScaled() && copy_shader_is_fast &&
+  if (!resolve_is_depth && !IsDrawResolutionScaled() &&
+      !host_render_scale_.IsDownscale() && copy_shader_is_fast &&
       sources.size() == 1 && !sources[0].source_is_2x2 &&
       !(sources[0].flags & kDirectHostResolveColorFlagSourceGammaUnorm16) &&
       sources[0].key.msaa_samples == xenos::MsaaSamples::k1X &&
@@ -5643,16 +5695,26 @@ bool VulkanRenderTargetCache::Resolve(
               // write tracking so band replication still runs (Forza Horizon).
               tiling_band_fullscreen_written_rts_.Erase(rt_key.key);
             }
-            const uint32_t scale_x = GetKeyScaleX(rt_key);
-            const uint32_t scale_y = GetKeyScaleY(rt_key);
+            const uint32_t clear_x0 =
+                ScaleHostX(clear_rectangle.x_pixels, rt_key);
+            const uint32_t clear_y0 =
+                ScaleHostY(clear_rectangle.y_pixels, rt_key);
+            const uint32_t clear_x1 = ScaleHostEndX(
+                clear_rectangle.x_pixels + clear_rectangle.width_pixels,
+                rt_key);
+            const uint32_t clear_y1 = ScaleHostEndY(
+                clear_rectangle.y_pixels + clear_rectangle.height_pixels,
+                rt_key);
             DeferredClearRect clear_rect;
-            clear_rect.x = int32_t(clear_rectangle.x_pixels * scale_x);
-            clear_rect.y = int32_t(clear_rectangle.y_pixels * scale_y);
-            clear_rect.width = clear_rectangle.width_pixels * scale_x;
-            clear_rect.height = clear_rectangle.height_pixels * scale_y;
-            const uint32_t rt_host_width = rt_key.GetWidth() * scale_x;
-            const uint32_t rt_host_height =
-                vulkan_rt->allocated_guest_height() * scale_y;
+            clear_rect.x = int32_t(clear_x0);
+            clear_rect.y = int32_t(clear_y0);
+            clear_rect.width = clear_x1 > clear_x0 ? (clear_x1 - clear_x0) : 0u;
+            clear_rect.height = clear_y1 > clear_y0 ? (clear_y1 - clear_y0) : 0u;
+            const uint32_t rt_host_width =
+                std::max(uint32_t(1), ScaleHostX(rt_key.GetWidth(), rt_key));
+            const uint32_t rt_host_height = std::max(
+                uint32_t(1),
+                ScaleHostY(vulkan_rt->allocated_guest_height(), rt_key));
             const bool bounds_fit = DeferredClearRectFitsExtent(
                 clear_rect, rt_host_width, rt_host_height);
             const bool has_separate_transfer_view =
@@ -6842,8 +6904,6 @@ void VulkanRenderTargetCache::EncodePendingDrawPassClears() {
       continue;
     }
     const RenderTargetKey dest_key = dest->key();
-    const uint32_t scale_x = GetKeyScaleX(dest_key);
-    const uint32_t scale_y = GetKeyScaleY(dest_key);
     for (const auto& transfer_clear : pending_draw_pass_clears_[i]) {
       const Transfer& transfer = transfer_clear.first;
       VkClearAttachment clear_attachment;
@@ -6869,15 +6929,19 @@ void VulkanRenderTargetCache::EncodePendingDrawPassClears() {
       uint32_t clear_rect_count = 0;
       for (uint32_t j = 0; j < rectangle_count; ++j) {
         // Inside the render area (the framebuffer extent).
-        const uint32_t x0 = std::min(rectangles[j].x_pixels * scale_x,
-                                     pass_extent.width);
-        const uint32_t y0 = std::min(rectangles[j].y_pixels * scale_y,
-                                     pass_extent.height);
+        const uint32_t x0 =
+            std::min(ScaleHostX(rectangles[j].x_pixels, dest_key),
+                     pass_extent.width);
+        const uint32_t y0 =
+            std::min(ScaleHostY(rectangles[j].y_pixels, dest_key),
+                     pass_extent.height);
         const uint32_t x1 = std::min(
-            (rectangles[j].x_pixels + rectangles[j].width_pixels) * scale_x,
+            ScaleHostEndX(rectangles[j].x_pixels + rectangles[j].width_pixels,
+                          dest_key),
             pass_extent.width);
         const uint32_t y1 = std::min(
-            (rectangles[j].y_pixels + rectangles[j].height_pixels) * scale_y,
+            ScaleHostEndY(rectangles[j].y_pixels + rectangles[j].height_pixels,
+                          dest_key),
             pass_extent.height);
         if (x1 <= x0 || y1 <= y0) {
           continue;
@@ -7730,6 +7794,13 @@ bool VulkanRenderTargetCache::CreateRenderTargetBackingResources(
   const xenos::MsaaSamples host_msaa_samples = key.GetHostMsaaSamples();
   if (msaa_single_sample_storage_) {
     image_create_info.samples = VK_SAMPLE_COUNT_1_BIT;
+#ifdef VK_EXT_multisampled_render_to_single_sampled
+    if (msaa_render_to_single_sampled_ &&
+        host_msaa_samples != xenos::MsaaSamples::k1X) {
+      image_create_info.flags |=
+          VK_IMAGE_CREATE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_BIT_EXT;
+    }
+#endif
   } else if (host_msaa_samples == xenos::MsaaSamples::k2X &&
              !msaa_2x_attachments_supported_) {
     image_create_info.samples = VK_SAMPLE_COUNT_4_BIT;
@@ -9037,13 +9108,13 @@ VkShaderModule VulkanRenderTargetCache::GetTransferShader(
   uint32_t source_scale_y =
       key.source_scale_native ? 1 : draw_resolution_scale_y();
   uint32_t dest_tile_width_samples =
-      xenos::kEdramTileWidthSamples * dest_scale_x;
+      host_render_scale_.Apply(xenos::kEdramTileWidthSamples * dest_scale_x);
   uint32_t dest_tile_height_samples =
-      xenos::kEdramTileHeightSamples * dest_scale_y;
+      host_render_scale_.Apply(xenos::kEdramTileHeightSamples * dest_scale_y);
   uint32_t source_tile_width_samples =
-      xenos::kEdramTileWidthSamples * source_scale_x;
+      host_render_scale_.Apply(xenos::kEdramTileWidthSamples * source_scale_x);
   uint32_t source_tile_height_samples =
-      xenos::kEdramTileHeightSamples * source_scale_y;
+      host_render_scale_.Apply(xenos::kEdramTileHeightSamples * source_scale_y);
 
   // Split the destination pixel index into 32bpp tile and 32bpp-tile-relative
   // pixel index.
@@ -11693,10 +11764,19 @@ bool VulkanRenderTargetCache::TryResolveClearInGuestPass(
   }
 
   VkClearRect clear_rect;
-  clear_rect.rect.offset.x = int32_t(clear_rectangle.x_pixels * scale_x);
-  clear_rect.rect.offset.y = int32_t(clear_rectangle.y_pixels * scale_y);
-  clear_rect.rect.extent.width = clear_rectangle.width_pixels * scale_x;
-  clear_rect.rect.extent.height = clear_rectangle.height_pixels * scale_y;
+  const uint32_t clear_x0 =
+      host_render_scale_.Apply(clear_rectangle.x_pixels * scale_x);
+  const uint32_t clear_y0 =
+      host_render_scale_.Apply(clear_rectangle.y_pixels * scale_y);
+  const uint32_t clear_x1 = host_render_scale_.ApplyCeil(
+      (clear_rectangle.x_pixels + clear_rectangle.width_pixels) * scale_x);
+  const uint32_t clear_y1 = host_render_scale_.ApplyCeil(
+      (clear_rectangle.y_pixels + clear_rectangle.height_pixels) * scale_y);
+  clear_rect.rect.offset.x = int32_t(clear_x0);
+  clear_rect.rect.offset.y = int32_t(clear_y0);
+  clear_rect.rect.extent.width = clear_x1 > clear_x0 ? (clear_x1 - clear_x0) : 0u;
+  clear_rect.rect.extent.height =
+      clear_y1 > clear_y0 ? (clear_y1 - clear_y0) : 0u;
   clear_rect.baseArrayLayer = 0;
   clear_rect.layerCount = 1;
   // Clear rectangles must be inside the render area (the framebuffer extent).
@@ -11849,14 +11929,24 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
     }
     // Assuming the rectangle is already clamped by the setup function from the
     // common render target cache.
-    resolve_clear_rect.rect.offset.x =
-        int32_t(resolve_clear_rectangle->x_pixels * resolve_clear_scale_x);
-    resolve_clear_rect.rect.offset.y =
-        int32_t(resolve_clear_rectangle->y_pixels * resolve_clear_scale_y);
+    const uint32_t clear_x0 = host_render_scale_.Apply(
+        resolve_clear_rectangle->x_pixels * resolve_clear_scale_x);
+    const uint32_t clear_y0 = host_render_scale_.Apply(
+        resolve_clear_rectangle->y_pixels * resolve_clear_scale_y);
+    const uint32_t clear_x1 = host_render_scale_.ApplyCeil(
+        (resolve_clear_rectangle->x_pixels +
+         resolve_clear_rectangle->width_pixels) *
+        resolve_clear_scale_x);
+    const uint32_t clear_y1 = host_render_scale_.ApplyCeil(
+        (resolve_clear_rectangle->y_pixels +
+         resolve_clear_rectangle->height_pixels) *
+        resolve_clear_scale_y);
+    resolve_clear_rect.rect.offset.x = int32_t(clear_x0);
+    resolve_clear_rect.rect.offset.y = int32_t(clear_y0);
     resolve_clear_rect.rect.extent.width =
-        resolve_clear_rectangle->width_pixels * resolve_clear_scale_x;
+        clear_x1 > clear_x0 ? (clear_x1 - clear_x0) : 0u;
     resolve_clear_rect.rect.extent.height =
-        resolve_clear_rectangle->height_pixels * resolve_clear_scale_y;
+        clear_y1 > clear_y0 ? (clear_y1 - clear_y0) : 0u;
     resolve_clear_rect.baseArrayLayer = 0;
     resolve_clear_rect.layerCount = 1;
   }
@@ -12395,16 +12485,24 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
                ++j) {
             const Transfer::Rectangle& stencil_clear_rectangle =
                 transfer_stencil_clear_rectangles[j];
-            stencil_clear_rect_write_ptr->rect.offset.x = int32_t(
-                stencil_clear_rectangle.x_pixels * GetKeyScaleX(dest_rt_key));
-            stencil_clear_rect_write_ptr->rect.offset.y = int32_t(
-                stencil_clear_rectangle.y_pixels * GetKeyScaleY(dest_rt_key));
+            const uint32_t sc_x0 =
+                ScaleHostX(stencil_clear_rectangle.x_pixels, dest_rt_key);
+            const uint32_t sc_y0 =
+                ScaleHostY(stencil_clear_rectangle.y_pixels, dest_rt_key);
+            const uint32_t sc_x1 = ScaleHostEndX(
+                stencil_clear_rectangle.x_pixels +
+                    stencil_clear_rectangle.width_pixels,
+                dest_rt_key);
+            const uint32_t sc_y1 = ScaleHostEndY(
+                stencil_clear_rectangle.y_pixels +
+                    stencil_clear_rectangle.height_pixels,
+                dest_rt_key);
+            stencil_clear_rect_write_ptr->rect.offset.x = int32_t(sc_x0);
+            stencil_clear_rect_write_ptr->rect.offset.y = int32_t(sc_y0);
             stencil_clear_rect_write_ptr->rect.extent.width =
-                stencil_clear_rectangle.width_pixels *
-                GetKeyScaleX(dest_rt_key);
+                sc_x1 > sc_x0 ? (sc_x1 - sc_x0) : 0u;
             stencil_clear_rect_write_ptr->rect.extent.height =
-                stencil_clear_rectangle.height_pixels *
-                GetKeyScaleY(dest_rt_key);
+                sc_y1 > sc_y0 ? (sc_y1 - sc_y0) : 0u;
             stencil_clear_rect_write_ptr->baseArrayLayer = 0;
             stencil_clear_rect_write_ptr->layerCount = 1;
             ++stencil_clear_rect_write_ptr;
@@ -12428,10 +12526,12 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
       command_processor_.SetViewport(transfer_viewport);
       // GetRectangles returns guest pixels - scale to the destination's host
       // pixels.
-      float pixels_to_ndc_x =
-          2.0f / transfer_viewport.width * GetKeyScaleX(dest_rt_key);
-      float pixels_to_ndc_y =
-          2.0f / transfer_viewport.height * GetKeyScaleY(dest_rt_key);
+      float pixels_to_ndc_x = 2.0f / transfer_viewport.width *
+                              float(GetKeyScaleX(dest_rt_key)) *
+                              host_render_scale_.ToFloat();
+      float pixels_to_ndc_y = 2.0f / transfer_viewport.height *
+                              float(GetKeyScaleY(dest_rt_key)) *
+                              host_render_scale_.ToFloat();
       VkRect2D transfer_scissor;
       transfer_scissor.offset.x = 0;
       transfer_scissor.offset.y = 0;
@@ -13081,6 +13181,20 @@ VkPipeline VulkanRenderTargetCache::GetDumpPipeline(DumpPipelineKey key) {
     source_pixel_y = builder.createBinOp(
         spv::OpUDiv, type_uint, source_pixel_y,
         builder.makeUintConstant(draw_resolution_scale_y()));
+  } else if (host_render_scale_.IsDownscale()) {
+    // Host render target was downscaled (e.g. 3/4 -> 960x540) while EDRAM
+    // dump coordinates are in 1x guest pixels; map guest -> host directly.
+    spv::Id const_num = builder.makeUintConstant(host_render_scale_.numerator);
+    spv::Id const_den =
+        builder.makeUintConstant(host_render_scale_.denominator);
+    source_pixel_x = builder.createBinOp(
+        spv::OpUDiv, type_uint,
+        builder.createBinOp(spv::OpIMul, type_uint, source_pixel_x, const_num),
+        const_den);
+    source_pixel_y = builder.createBinOp(
+        spv::OpUDiv, type_uint,
+        builder.createBinOp(spv::OpIMul, type_uint, source_pixel_y, const_num),
+        const_den);
   }
 
   // Load the source, and pack the value into one or two 32-bit integers.
