@@ -1,0 +1,14 @@
+local.properties
+.gradle/
+build/
+*/build/
+*/.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+.idea/
+*.iml
+bench/
+emulator-core/src/main/cpp/xenia/src/xenia/gpu/shaders/bytecode/
+emulator-core/src/main/cpp/xenia/src/xenia/ui/shaders/bytecode/

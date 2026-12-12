@@ -1,0 +1,68 @@
+# xenia-core: the loose .h/.cc files directly under src/xenia/ (emulator,
+# kernel_state, etc.) that aren't part of any specific submodule.
+add_library(xenia-core STATIC)
+file(GLOB _core_sources CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
+)
+list(APPEND _core_sources
+  "${CMAKE_CURRENT_SOURCE_DIR}/guest_ram_opaque_fd.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/guest_ram_opaque_fd.cc"
+)
+list(REMOVE_DUPLICATES _core_sources)
+target_sources(xenia-core PRIVATE ${_core_sources})
+target_include_directories(xenia-core PRIVATE
+  ${PROJECT_SOURCE_DIR}/third_party/Vulkan-Headers/include
+)
+target_link_libraries(xenia-core PUBLIC fmt lz4 xxhash xenia-base)
+xe_target_defaults(xenia-core)
+
+add_subdirectory(base)
+add_subdirectory(cpu)
+if(XE_TARGET_X86_64)
+  add_subdirectory(cpu/backend/x64)
+endif()
+if(XE_TARGET_AARCH64)
+  add_subdirectory(cpu/backend/a64)
+endif()
+add_subdirectory(apu)
+add_subdirectory(apu/nop)
+# SDL-based audio is not built on Android (uses AAudio/OpenSLES instead).
+if(NOT ANDROID)
+  add_subdirectory(apu/sdl)
+endif()
+add_subdirectory(gpu)
+add_subdirectory(gpu/null)
+add_subdirectory(gpu/vulkan)
+if(APPLE)
+  add_subdirectory(gpu/metal)
+endif()
+# SDL-based helper/HID are not built on Android (uses Android input instead).
+if(NOT ANDROID)
+  add_subdirectory(helper/sdl)
+endif()
+add_subdirectory(hid)
+add_subdirectory(hid/nop)
+if(NOT ANDROID)
+  add_subdirectory(hid/sdl)
+endif()
+add_subdirectory(hid/portal)
+add_subdirectory(kernel)
+add_subdirectory(patcher)
+add_subdirectory(ui)
+add_subdirectory(ui/vulkan)
+if(APPLE)
+  add_subdirectory(ui/metal)
+endif()
+add_subdirectory(vfs)
+add_subdirectory(debug/ui)
+add_subdirectory(app/discord)
+add_subdirectory(app)
+
+if(WIN32)
+  add_subdirectory(apu/xaudio2)
+  add_subdirectory(debug/gdb)
+  add_subdirectory(gpu/d3d12)
+  add_subdirectory(ui/d3d12)
+endif()
+add_subdirectory(hid/keyboard)

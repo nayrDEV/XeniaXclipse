@@ -1,0 +1,1637 @@
+
+---
+events:
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineSystem.cmake:200 (message)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      The target system is: Android - 1 - aarch64
+      The host system is: Linux - 7.3.4-1-cachyos - x86_64
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCCompiler.cmake:123 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Compiling the C compiler identification source file "CMakeCCompilerId.c" succeeded.
+      Compiler: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang 
+      Build flags: -g;-DANDROID;-fdata-sections;-ffunction-sections;-funwind-tables;-fstack-protector-strong;-no-canonical-prefixes;-D_FORTIFY_SOURCE=2;-Wformat;-Werror=format-security
+      Id flags: -c;--target=aarch64-none-linux-android29 
+      
+      The output was:
+      0
+      
+      
+      Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "CMakeCCompilerId.o"
+      
+      The C compiler identification is Clang, found in:
+        /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/3.30.3/CompilerIdC/CMakeCCompilerId.o
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCXXCompiler.cmake:126 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Compiling the CXX compiler identification source file "CMakeCXXCompilerId.cpp" succeeded.
+      Compiler: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ 
+      Build flags: -g;-DANDROID;-fdata-sections;-ffunction-sections;-funwind-tables;-fstack-protector-strong;-no-canonical-prefixes;-D_FORTIFY_SOURCE=2;-Wformat;-Werror=format-security
+      Id flags: -c;--target=aarch64-none-linux-android29 
+      
+      The output was:
+      0
+      
+      
+      Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CMakeCXXCompilerId.o"
+      
+      The CXX compiler identification is Clang, found in:
+        /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/3.30.3/CompilerIdCXX/CMakeCXXCompilerId.o
+      
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:74 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    checks:
+      - "Detecting C compiler ABI info"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "CMAKE_C_ABI_COMPILED"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_f810c
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat   -fPIE   -v -MD -MT CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -MF CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o.d -o CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -c /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCCompilerABI.c
+        Android (13989888, +pgo, +bolt, +lto, +mlgo, based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)
+        Target: aarch64-none-linux-android29
+        Thread model: posix
+        InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin
+        Found HIP installation: /opt/rocm, version 3.5.0
+         (in-process)
+         "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" -cc1 -triple aarch64-none-linux-android29 -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCCompilerABI.c -mrelocation-model pic -pic-level 2 -pic-is-pie -mframe-pointer=non-leaf -ffp-contract=on -fno-rounding-math -mconstructor-aliases -funwind-tables=2 -enable-tlsdesc -target-cpu generic -target-feature +v8a -target-feature +fp-armv8 -target-feature +neon -target-feature +fix-cortex-a53-835769 -target-abi aapcs -debug-info-kind=constructor -dwarf-version=4 -debugger-tuning=gdb -fdebug-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu -v -ffunction-sections -fdata-sections -fcoverage-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu -resource-dir /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21 -dependency-file CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o.d -MT CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -sys-header-deps -D ANDROID -D _FORTIFY_SOURCE=2 -isysroot /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include -Wformat -ferror-limit 19 -stack-protector 2 -fno-signed-char -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -target-feature +outline-atomics -D__GCC_HAVE_DWARF2_CFI_ASM=1 -o CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -x c /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCCompilerABI.c
+        clang -cc1 version 21.0.0 based upon LLVM 21.0.0 default target x86_64-unknown-linux-gnu
+        ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include"
+        ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include"
+        #include "..." search starts here:
+        #include <...> search starts here:
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include
+        End of search list.
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments   -v CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -o cmTC_f810c   && :
+        Android (13989888, +pgo, +bolt, +lto, +mlgo, based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)
+        Target: aarch64-none-linux-android29
+        Thread model: posix
+        InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin
+        Found HIP installation: /opt/rocm, version 3.5.0
+         "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -EL --fix-cortex-a53-843419 -z now -z relro -z max-page-size=16384 --use-android-relr-tags --pack-dyn-relocs=relr --hash-style=gnu --eh-frame-hdr -m aarch64linux -pie -dynamic-linker /system/bin/linker64 -o cmTC_f810c /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib --build-id=sha1 --no-rosegment --no-undefined-version --fatal-warnings --no-undefined CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl -lc /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:182 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Parsed C implicit include dir info: rv=done
+        found start of include info
+        found start of implicit include info
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include]
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android]
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+        end of search list found
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include]
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android]
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+        implicit include dirs: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:218 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Parsed C implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(\\.[a-z]+)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
+        linker tool regex: [^[ 	]*(->|")?[ 	]*(([^"]*[/\\])?(ld[0-9]*(\\.[a-z]+)?))("|,| |$)]
+        ignore line: [Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu']
+        ignore line: []
+        ignore line: [Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_f810c]
+        ignore line: [[1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat   -fPIE   -v -MD -MT CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -MF CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o.d -o CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -c /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCCompilerABI.c]
+        ignore line: [Android (13989888  +pgo  +bolt  +lto  +mlgo  based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)]
+        ignore line: [Target: aarch64-none-linux-android29]
+        ignore line: [Thread model: posix]
+        ignore line: [InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin]
+        ignore line: [Found HIP installation: /opt/rocm  version 3.5.0]
+        ignore line: [ (in-process)]
+        ignore line: [ "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" -cc1 -triple aarch64-none-linux-android29 -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCCompilerABI.c -mrelocation-model pic -pic-level 2 -pic-is-pie -mframe-pointer=non-leaf -ffp-contract=on -fno-rounding-math -mconstructor-aliases -funwind-tables=2 -enable-tlsdesc -target-cpu generic -target-feature +v8a -target-feature +fp-armv8 -target-feature +neon -target-feature +fix-cortex-a53-835769 -target-abi aapcs -debug-info-kind=constructor -dwarf-version=4 -debugger-tuning=gdb -fdebug-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu -v -ffunction-sections -fdata-sections -fcoverage-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-xjygGu -resource-dir /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21 -dependency-file CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o.d -MT CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -sys-header-deps -D ANDROID -D _FORTIFY_SOURCE=2 -isysroot /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include -Wformat -ferror-limit 19 -stack-protector 2 -fno-signed-char -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -target-feature +outline-atomics -D__GCC_HAVE_DWARF2_CFI_ASM=1 -o CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -x c /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCCompilerABI.c]
+        ignore line: [clang -cc1 version 21.0.0 based upon LLVM 21.0.0 default target x86_64-unknown-linux-gnu]
+        ignore line: [ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include"]
+        ignore line: [ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include"]
+        ignore line: [#include "..." search starts here:]
+        ignore line: [#include <...> search starts here:]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+        ignore line: [End of search list.]
+        ignore line: [[2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -static-libstdc++ -Wl --build-id=sha1 -Wl --no-rosegment -Wl --no-undefined-version -Wl --fatal-warnings -Wl --no-undefined -Qunused-arguments   -v CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o -o cmTC_f810c   && :]
+        ignore line: [Android (13989888  +pgo  +bolt  +lto  +mlgo  based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)]
+        ignore line: [Target: aarch64-none-linux-android29]
+        ignore line: [Thread model: posix]
+        ignore line: [InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin]
+        ignore line: [Found HIP installation: /opt/rocm  version 3.5.0]
+        link line: [ "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -EL --fix-cortex-a53-843419 -z now -z relro -z max-page-size=16384 --use-android-relr-tags --pack-dyn-relocs=relr --hash-style=gnu --eh-frame-hdr -m aarch64linux -pie -dynamic-linker /system/bin/linker64 -o cmTC_f810c /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib --build-id=sha1 --no-rosegment --no-undefined-version --fatal-warnings --no-undefined CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl -lc /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld] ==> ignore
+          arg [--sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot] ==> ignore
+          arg [-EL] ==> ignore
+          arg [--fix-cortex-a53-843419] ==> ignore
+          arg [-znow] ==> ignore
+          arg [-zrelro] ==> ignore
+          arg [-zmax-page-size=16384] ==> ignore
+          arg [--use-android-relr-tags] ==> ignore
+          arg [--pack-dyn-relocs=relr] ==> ignore
+          arg [--hash-style=gnu] ==> ignore
+          arg [--eh-frame-hdr] ==> ignore
+          arg [-m] ==> ignore
+          arg [aarch64linux] ==> ignore
+          arg [-pie] ==> ignore
+          arg [-dynamic-linker] ==> ignore
+          arg [/system/bin/linker64] ==> ignore
+          arg [-o] ==> ignore
+          arg [cmTC_f810c] ==> ignore
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o] ==> obj [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib]
+          arg [--build-id=sha1] ==> ignore
+          arg [--no-rosegment] ==> ignore
+          arg [--no-undefined-version] ==> ignore
+          arg [--fatal-warnings] ==> ignore
+          arg [--no-undefined] ==> ignore
+          arg [CMakeFiles/cmTC_f810c.dir/CMakeCCompilerABI.c.o] ==> ignore
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a] ==> lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+          arg [-l:libunwind.a] ==> lib [-l:libunwind.a]
+          arg [-ldl] ==> lib [dl]
+          arg [-lc] ==> lib [c]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a] ==> lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+          arg [-l:libunwind.a] ==> lib [-l:libunwind.a]
+          arg [-ldl] ==> lib [dl]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o] ==> obj [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o]
+        linker tool for 'C': /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld
+        remove lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+        remove lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib]
+        implicit libs: [-l:libunwind.a;dl;c;-l:libunwind.a;dl]
+        implicit objs: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o]
+        implicit dirs: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib]
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CMakeDetermineLinkerId.cmake:40 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:255 (cmake_determine_linker_id)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Running the C compiler's linker: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" "-v"
+      LLD 21.0.0 (/mnt/disks/build-disk/src/googleplex-android/llvm-r563880-release/out/llvm-project/llvm 5e96669f06077099aa41290cdb4c5e6fa0f59349) (compatible with GNU linkers)
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:74 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    checks:
+      - "Detecting CXX compiler ABI info"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat  "
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_CXX_SCAN_FOR_MODULES: "OFF"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "CMAKE_CXX_ABI_COMPILED"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_c9985
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat    -fPIE   -v -MD -MT CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -MF CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o.d -o CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -c /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCXXCompilerABI.cpp
+        Android (13989888, +pgo, +bolt, +lto, +mlgo, based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)
+        Target: aarch64-none-linux-android29
+        Thread model: posix
+        InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin
+        Found HIP installation: /opt/rocm, version 3.5.0
+         (in-process)
+         "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" -cc1 -triple aarch64-none-linux-android29 -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCXXCompilerABI.cpp -mrelocation-model pic -pic-level 2 -pic-is-pie -mframe-pointer=non-leaf -ffp-contract=on -fno-rounding-math -mconstructor-aliases -funwind-tables=2 -enable-tlsdesc -target-cpu generic -target-feature +v8a -target-feature +fp-armv8 -target-feature +neon -target-feature +fix-cortex-a53-835769 -target-abi aapcs -debug-info-kind=constructor -dwarf-version=4 -debugger-tuning=gdb -fdebug-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc -v -ffunction-sections -fdata-sections -fcoverage-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc -resource-dir /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21 -dependency-file CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o.d -MT CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -sys-header-deps -D ANDROID -D _FORTIFY_SOURCE=2 -isysroot /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1 -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include -Wformat -fdeprecated-macro -ferror-limit 19 -stack-protector 2 -fno-signed-char -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fcxx-exceptions -fexceptions -target-feature +outline-atomics -D__GCC_HAVE_DWARF2_CFI_ASM=1 -o CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -x c++ /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCXXCompilerABI.cpp
+        clang -cc1 version 21.0.0 based upon LLVM 21.0.0 default target x86_64-unknown-linux-gnu
+        ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include"
+        ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include"
+        #include "..." search starts here:
+        #include <...> search starts here:
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android
+         /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include
+        End of search list.
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments   -v CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_c9985   && :
+        Android (13989888, +pgo, +bolt, +lto, +mlgo, based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)
+        Target: aarch64-none-linux-android29
+        Thread model: posix
+        InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin
+        Found HIP installation: /opt/rocm, version 3.5.0
+         "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -EL --fix-cortex-a53-843419 -z now -z relro -z max-page-size=16384 --use-android-relr-tags --pack-dyn-relocs=relr --hash-style=gnu --eh-frame-hdr -m aarch64linux -pie -dynamic-linker /system/bin/linker64 -o cmTC_c9985 /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib --build-id=sha1 --no-rosegment --no-undefined-version --fatal-warnings --no-undefined CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -Bstatic -lc++ -Bdynamic -lm /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl -lc /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:182 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Parsed CXX implicit include dir info: rv=done
+        found start of include info
+        found start of implicit include info
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1]
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include]
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android]
+          add: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+        end of search list found
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1]
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include]
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android]
+        collapse include dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+        implicit include dirs: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:218 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Parsed CXX implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(\\.[a-z]+)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
+        linker tool regex: [^[ 	]*(->|")?[ 	]*(([^"]*[/\\])?(ld[0-9]*(\\.[a-z]+)?))("|,| |$)]
+        ignore line: [Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc']
+        ignore line: []
+        ignore line: [Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_c9985]
+        ignore line: [[1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat    -fPIE   -v -MD -MT CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -MF CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o.d -o CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -c /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [Android (13989888  +pgo  +bolt  +lto  +mlgo  based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)]
+        ignore line: [Target: aarch64-none-linux-android29]
+        ignore line: [Thread model: posix]
+        ignore line: [InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin]
+        ignore line: [Found HIP installation: /opt/rocm  version 3.5.0]
+        ignore line: [ (in-process)]
+        ignore line: [ "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" -cc1 -triple aarch64-none-linux-android29 -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCXXCompilerABI.cpp -mrelocation-model pic -pic-level 2 -pic-is-pie -mframe-pointer=non-leaf -ffp-contract=on -fno-rounding-math -mconstructor-aliases -funwind-tables=2 -enable-tlsdesc -target-cpu generic -target-feature +v8a -target-feature +fp-armv8 -target-feature +neon -target-feature +fix-cortex-a53-835769 -target-abi aapcs -debug-info-kind=constructor -dwarf-version=4 -debugger-tuning=gdb -fdebug-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc -v -ffunction-sections -fdata-sections -fcoverage-compilation-dir=/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-5IePsc -resource-dir /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21 -dependency-file CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o.d -MT CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -sys-header-deps -D ANDROID -D _FORTIFY_SOURCE=2 -isysroot /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1 -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include -internal-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include -internal-externc-isystem /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include -Wformat -fdeprecated-macro -ferror-limit 19 -stack-protector 2 -fno-signed-char -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fcxx-exceptions -fexceptions -target-feature +outline-atomics -D__GCC_HAVE_DWARF2_CFI_ASM=1 -o CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -x c++ /home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [clang -cc1 version 21.0.0 based upon LLVM 21.0.0 default target x86_64-unknown-linux-gnu]
+        ignore line: [ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/local/include"]
+        ignore line: [ignoring nonexistent directory "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/include"]
+        ignore line: [#include "..." search starts here:]
+        ignore line: [#include <...> search starts here:]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android]
+        ignore line: [ /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include]
+        ignore line: [End of search list.]
+        ignore line: [[2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -static-libstdc++ -Wl --build-id=sha1 -Wl --no-rosegment -Wl --no-undefined-version -Wl --fatal-warnings -Wl --no-undefined -Qunused-arguments   -v CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_c9985   && :]
+        ignore line: [Android (13989888  +pgo  +bolt  +lto  +mlgo  based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)]
+        ignore line: [Target: aarch64-none-linux-android29]
+        ignore line: [Thread model: posix]
+        ignore line: [InstalledDir: /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin]
+        ignore line: [Found HIP installation: /opt/rocm  version 3.5.0]
+        link line: [ "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -EL --fix-cortex-a53-843419 -z now -z relro -z max-page-size=16384 --use-android-relr-tags --pack-dyn-relocs=relr --hash-style=gnu --eh-frame-hdr -m aarch64linux -pie -dynamic-linker /system/bin/linker64 -o cmTC_c9985 /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29 -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android -L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib --build-id=sha1 --no-rosegment --no-undefined-version --fatal-warnings --no-undefined CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o -Bstatic -lc++ -Bdynamic -lm /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl -lc /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a -l:libunwind.a -ldl /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld] ==> ignore
+          arg [--sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot] ==> ignore
+          arg [-EL] ==> ignore
+          arg [--fix-cortex-a53-843419] ==> ignore
+          arg [-znow] ==> ignore
+          arg [-zrelro] ==> ignore
+          arg [-zmax-page-size=16384] ==> ignore
+          arg [--use-android-relr-tags] ==> ignore
+          arg [--pack-dyn-relocs=relr] ==> ignore
+          arg [--hash-style=gnu] ==> ignore
+          arg [--eh-frame-hdr] ==> ignore
+          arg [-m] ==> ignore
+          arg [aarch64linux] ==> ignore
+          arg [-pie] ==> ignore
+          arg [-dynamic-linker] ==> ignore
+          arg [/system/bin/linker64] ==> ignore
+          arg [-o] ==> ignore
+          arg [cmTC_c9985] ==> ignore
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o] ==> obj [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android]
+          arg [-L/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib] ==> dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib]
+          arg [--build-id=sha1] ==> ignore
+          arg [--no-rosegment] ==> ignore
+          arg [--no-undefined-version] ==> ignore
+          arg [--fatal-warnings] ==> ignore
+          arg [--no-undefined] ==> ignore
+          arg [CMakeFiles/cmTC_c9985.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+          arg [-Bstatic] ==> search static
+          arg [-lc++] ==> lib [c++]
+          arg [-Bdynamic] ==> search dynamic
+          arg [-lm] ==> lib [m]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a] ==> lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+          arg [-l:libunwind.a] ==> lib [-l:libunwind.a]
+          arg [-ldl] ==> lib [dl]
+          arg [-lc] ==> lib [c]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a] ==> lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+          arg [-l:libunwind.a] ==> lib [-l:libunwind.a]
+          arg [-ldl] ==> lib [dl]
+          arg [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o] ==> obj [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o]
+        linker tool for 'CXX': /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld
+        remove lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+        remove lib [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android]
+        collapse library dir [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib] ==> [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib]
+        implicit libs: [c++;m;-l:libunwind.a;dl;c;-l:libunwind.a;dl]
+        implicit objs: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_android.o]
+        implicit dirs: [/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android;/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib]
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CMakeDetermineLinkerId.cmake:40 (message)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeDetermineCompilerABI.cmake:255 (cmake_determine_linker_id)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:30 (project)"
+    message: |
+      Running the CXX compiler's linker: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" "-v"
+      LLD 21.0.0 (/mnt/disks/build-disk/src/googleplex-android/llvm-r563880-release/out/llvm-project/llvm 5e96669f06077099aa41290cdb4c5e6fa0f59349) (compatible with GNU linkers)
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "CMakeLists.txt:110 (check_include_file)"
+    checks:
+      - "Looking for sys/mman.h"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-SE94gR"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-SE94gR"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_SYS_MMAN_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-SE94gR'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_c5522
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_c5522.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_c5522.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_c5522.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-SE94gR/CheckIncludeFile.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_c5522.dir/CheckIncludeFile.c.o -o cmTC_c5522  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "CMakeLists.txt:111 (check_include_file)"
+    checks:
+      - "Looking for sys/resource.h"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-pAUAL8"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-pAUAL8"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_SYS_RESOURCE_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-pAUAL8'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_a7511
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_a7511.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_a7511.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_a7511.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-pAUAL8/CheckIncludeFile.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_a7511.dir/CheckIncludeFile.c.o -o cmTC_a7511  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "CMakeLists.txt:112 (check_include_file)"
+    checks:
+      - "Looking for sys/time.h"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-YfvbA4"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-YfvbA4"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_SYS_TIME_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-YfvbA4'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_cb7ed
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_cb7ed.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_cb7ed.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_cb7ed.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-YfvbA4/CheckIncludeFile.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_cb7ed.dir/CheckIncludeFile.c.o -o cmTC_cb7ed  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "CMakeLists.txt:113 (check_include_file)"
+    checks:
+      - "Looking for sys/uio.h"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0iCG3l"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0iCG3l"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_SYS_UIO_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0iCG3l'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_dae28
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_dae28.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_dae28.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_dae28.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0iCG3l/CheckIncludeFile.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_dae28.dir/CheckIncludeFile.c.o -o cmTC_dae28  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "CMakeLists.txt:114 (check_include_file)"
+    checks:
+      - "Looking for unistd.h"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-dbHwGA"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-dbHwGA"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_UNISTD_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-dbHwGA'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_ab294
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_ab294.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_ab294.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_ab294.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-dbHwGA/CheckIncludeFile.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_ab294.dir/CheckIncludeFile.c.o -o cmTC_ab294  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "CMakeLists.txt:115 (check_include_file)"
+    checks:
+      - "Looking for windows.h"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAqql1"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAqql1"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_WINDOWS_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAqql1'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_2750d
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAqql1/CheckIncludeFile.c
+        FAILED: CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fPIE -MD -MT CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o -MF CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o.d -o CMakeFiles/cmTC_2750d.dir/CheckIncludeFile.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAqql1/CheckIncludeFile.c
+        /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAqql1/CheckIncludeFile.c:1:10: fatal error: 'windows.h' file not found
+            1 | #include <windows.h>
+              |          ^~~~~~~~~~~
+        1 error generated.
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckLibraryExists.cmake:69 (try_compile)"
+      - "CMakeLists.txt:118 (check_library_exists)"
+    checks:
+      - "Looking for zlibVersion in z"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-UQq3vF"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-UQq3vF"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_LIBZ"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-UQq3vF'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_0eccb
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=zlibVersion -fPIE -MD -MT CMakeFiles/cmTC_0eccb.dir/CheckFunctionExists.c.o -MF CMakeFiles/cmTC_0eccb.dir/CheckFunctionExists.c.o.d -o CMakeFiles/cmTC_0eccb.dir/CheckFunctionExists.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-UQq3vF/CheckFunctionExists.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=zlibVersion -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_0eccb.dir/CheckFunctionExists.c.o -o cmTC_0eccb  -lz  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckLibraryExists.cmake:69 (try_compile)"
+      - "CMakeLists.txt:119 (check_library_exists)"
+    checks:
+      - "Looking for lzo1x_1_15_compress in lzo2"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-wwImbr"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-wwImbr"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_LIBLZO2"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-wwImbr'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_e7b29
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=lzo1x_1_15_compress -fPIE -MD -MT CMakeFiles/cmTC_e7b29.dir/CheckFunctionExists.c.o -MF CMakeFiles/cmTC_e7b29.dir/CheckFunctionExists.c.o.d -o CMakeFiles/cmTC_e7b29.dir/CheckFunctionExists.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-wwImbr/CheckFunctionExists.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=lzo1x_1_15_compress -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_e7b29.dir/CheckFunctionExists.c.o -o cmTC_e7b29  -llzo2  -latomic -lm && :
+        FAILED: cmTC_e7b29 
+        : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=lzo1x_1_15_compress -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_e7b29.dir/CheckFunctionExists.c.o -o cmTC_e7b29  -llzo2  -latomic -lm && :
+        ld.lld: error: unable to find library -llzo2
+        clang: error: linker command failed with exit code 1 (use -v to see invocation)
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckLibraryExists.cmake:69 (try_compile)"
+      - "CMakeLists.txt:120 (check_library_exists)"
+    checks:
+      - "Looking for LZ4_compress_default in lz4"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZEYqiu"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZEYqiu"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_LIBLZ4"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZEYqiu'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_d3920
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=LZ4_compress_default -fPIE -MD -MT CMakeFiles/cmTC_d3920.dir/CheckFunctionExists.c.o -MF CMakeFiles/cmTC_d3920.dir/CheckFunctionExists.c.o.d -o CMakeFiles/cmTC_d3920.dir/CheckFunctionExists.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZEYqiu/CheckFunctionExists.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=LZ4_compress_default -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_d3920.dir/CheckFunctionExists.c.o -o cmTC_d3920  -llz4  -latomic -lm && :
+        FAILED: cmTC_d3920 
+        : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -DCHECK_FUNCTION_EXISTS=LZ4_compress_default -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_d3920.dir/CheckFunctionExists.c.o -o cmTC_d3920  -llz4  -latomic -lm && :
+        ld.lld: error: unable to find library -llz4
+        clang: error: linker command failed with exit code 1 (use -v to see invocation)
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXCompilerFlag.cmake:34 (cmake_check_compiler_flag)"
+      - "CMakeLists.txt:123 (CHECK_CXX_COMPILER_FLAG)"
+    checks:
+      - "Performing Test HAVE_VISUAL_STUDIO_ARCH_AVX"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-zNkY0w"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-zNkY0w"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_VISUAL_STUDIO_ARCH_AVX"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-zNkY0w'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_c13b2
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_VISUAL_STUDIO_ARCH_AVX  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   /arch:AVX -MD -MT CMakeFiles/cmTC_c13b2.dir/src.cxx.o -MF CMakeFiles/cmTC_c13b2.dir/src.cxx.o.d -o CMakeFiles/cmTC_c13b2.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-zNkY0w/src.cxx
+        FAILED: CMakeFiles/cmTC_c13b2.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_VISUAL_STUDIO_ARCH_AVX  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   /arch:AVX -MD -MT CMakeFiles/cmTC_c13b2.dir/src.cxx.o -MF CMakeFiles/cmTC_c13b2.dir/src.cxx.o.d -o CMakeFiles/cmTC_c13b2.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-zNkY0w/src.cxx
+        clang++: error: no such file or directory: '/arch:AVX'
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXCompilerFlag.cmake:34 (cmake_check_compiler_flag)"
+      - "CMakeLists.txt:124 (CHECK_CXX_COMPILER_FLAG)"
+    checks:
+      - "Performing Test HAVE_VISUAL_STUDIO_ARCH_AVX2"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-IoQPNZ"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-IoQPNZ"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_VISUAL_STUDIO_ARCH_AVX2"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-IoQPNZ'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_1fd1d
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_VISUAL_STUDIO_ARCH_AVX2  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   /arch:AVX2 -MD -MT CMakeFiles/cmTC_1fd1d.dir/src.cxx.o -MF CMakeFiles/cmTC_1fd1d.dir/src.cxx.o.d -o CMakeFiles/cmTC_1fd1d.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-IoQPNZ/src.cxx
+        FAILED: CMakeFiles/cmTC_1fd1d.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_VISUAL_STUDIO_ARCH_AVX2  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   /arch:AVX2 -MD -MT CMakeFiles/cmTC_1fd1d.dir/src.cxx.o -MF CMakeFiles/cmTC_1fd1d.dir/src.cxx.o.d -o CMakeFiles/cmTC_1fd1d.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-IoQPNZ/src.cxx
+        clang++: error: no such file or directory: '/arch:AVX2'
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXCompilerFlag.cmake:34 (cmake_check_compiler_flag)"
+      - "CMakeLists.txt:125 (CHECK_CXX_COMPILER_FLAG)"
+    checks:
+      - "Performing Test HAVE_CLANG_MAVX"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAnDAZ"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAnDAZ"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_CLANG_MAVX"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAnDAZ'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_9db39
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_CLANG_MAVX  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   -mavx -MD -MT CMakeFiles/cmTC_9db39.dir/src.cxx.o -MF CMakeFiles/cmTC_9db39.dir/src.cxx.o.d -o CMakeFiles/cmTC_9db39.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAnDAZ/src.cxx
+        FAILED: CMakeFiles/cmTC_9db39.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_CLANG_MAVX  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   -mavx -MD -MT CMakeFiles/cmTC_9db39.dir/src.cxx.o -MF CMakeFiles/cmTC_9db39.dir/src.cxx.o.d -o CMakeFiles/cmTC_9db39.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-WAnDAZ/src.cxx
+        clang++: error: unsupported option '-mavx' for target 'aarch64-none-linux-android29'
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXCompilerFlag.cmake:34 (cmake_check_compiler_flag)"
+      - "CMakeLists.txt:126 (CHECK_CXX_COMPILER_FLAG)"
+    checks:
+      - "Performing Test HAVE_CLANG_MBMI2"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-qEYYU5"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-qEYYU5"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_CLANG_MBMI2"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-qEYYU5'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_cc427
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_CLANG_MBMI2  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   -mbmi2 -MD -MT CMakeFiles/cmTC_cc427.dir/src.cxx.o -MF CMakeFiles/cmTC_cc427.dir/src.cxx.o.d -o CMakeFiles/cmTC_cc427.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-qEYYU5/src.cxx
+        FAILED: CMakeFiles/cmTC_cc427.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_CLANG_MBMI2  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   -mbmi2 -MD -MT CMakeFiles/cmTC_cc427.dir/src.cxx.o -MF CMakeFiles/cmTC_cc427.dir/src.cxx.o.d -o CMakeFiles/cmTC_cc427.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-qEYYU5/src.cxx
+        clang++: error: unsupported option '-mbmi2' for target 'aarch64-none-linux-android29'
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXCompilerFlag.cmake:34 (cmake_check_compiler_flag)"
+      - "CMakeLists.txt:147 (check_cxx_compiler_flag)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_NO_MISSING_FIELD_INITIALIZERS"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-phO12n"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-phO12n"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_NO_MISSING_FIELD_INITIALIZERS"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-phO12n'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_d0ff8
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_NO_MISSING_FIELD_INITIALIZERS  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   -Wno-missing-field-initializers -MD -MT CMakeFiles/cmTC_d0ff8.dir/src.cxx.o -MF CMakeFiles/cmTC_d0ff8.dir/src.cxx.o.d -o CMakeFiles/cmTC_d0ff8.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-phO12n/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_d0ff8.dir/src.cxx.o -o cmTC_d0ff8  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXCompilerFlag.cmake:34 (cmake_check_compiler_flag)"
+      - "CMakeLists.txt:149 (check_cxx_compiler_flag)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_NO_IMPLICIT_INT_FLOAT_CONVERSION"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZgrnqR"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZgrnqR"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_NO_IMPLICIT_INT_FLOAT_CONVERSION"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZgrnqR'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_5e3ee
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_NO_IMPLICIT_INT_FLOAT_CONVERSION  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE   -Wno-implicit-int-float-conversion -MD -MT CMakeFiles/cmTC_5e3ee.dir/src.cxx.o -MF CMakeFiles/cmTC_5e3ee.dir/src.cxx.o.d -o CMakeFiles/cmTC_5e3ee.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-ZgrnqR/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_5e3ee.dir/src.cxx.o -o cmTC_5e3ee  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:153 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test HAVE_BUILTIN_EXPECT"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fk8Dkv"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fk8Dkv"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_BUILTIN_EXPECT"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fk8Dkv'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_80470
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_BUILTIN_EXPECT  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_80470.dir/src.cxx.o -MF CMakeFiles/cmTC_80470.dir/src.cxx.o.d -o CMakeFiles/cmTC_80470.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fk8Dkv/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_80470.dir/src.cxx.o -o cmTC_80470  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:158 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test HAVE_BUILTIN_CTZ"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Tmz9Vw"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Tmz9Vw"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_BUILTIN_CTZ"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Tmz9Vw'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_219c6
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_BUILTIN_CTZ  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_219c6.dir/src.cxx.o -MF CMakeFiles/cmTC_219c6.dir/src.cxx.o.d -o CMakeFiles/cmTC_219c6.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Tmz9Vw/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_219c6.dir/src.cxx.o -o cmTC_219c6  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:163 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test HAVE_BUILTIN_PREFETCH"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-O9SjC8"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-O9SjC8"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_BUILTIN_PREFETCH"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-O9SjC8'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_019b1
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_BUILTIN_PREFETCH  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_019b1.dir/src.cxx.o -MF CMakeFiles/cmTC_019b1.dir/src.cxx.o.d -o CMakeFiles/cmTC_019b1.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-O9SjC8/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_019b1.dir/src.cxx.o -o cmTC_019b1  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:169 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test HAVE_ATTRIBUTE_ALWAYS_INLINE"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Ei3zVF"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Ei3zVF"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_ATTRIBUTE_ALWAYS_INLINE"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Ei3zVF'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_0fec9
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DHAVE_ATTRIBUTE_ALWAYS_INLINE  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_0fec9.dir/src.cxx.o -MF CMakeFiles/cmTC_0fec9.dir/src.cxx.o.d -o CMakeFiles/cmTC_0fec9.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-Ei3zVF/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_0fec9.dir/src.cxx.o -o cmTC_0fec9  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:176 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_SSSE3"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_SSSE3"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_a3db1
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_SSSE3  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_a3db1.dir/src.cxx.o -MF CMakeFiles/cmTC_a3db1.dir/src.cxx.o.d -o CMakeFiles/cmTC_a3db1.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx
+        FAILED: CMakeFiles/cmTC_a3db1.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_SSSE3  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_a3db1.dir/src.cxx.o -MF CMakeFiles/cmTC_a3db1.dir/src.cxx.o.d -o CMakeFiles/cmTC_a3db1.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx:2:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/tmmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/tmmintrin.h:17:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/pmmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/tmmintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/pmmintrin.h:17:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/emmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/tmmintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/pmmintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/emmintrin.h:17:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/xmmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-61kMUP/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/tmmintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/pmmintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/emmintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/xmmintrin.h:17:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:74:3: error: use of undeclared identifier '__builtin_ia32_emms'; did you mean '__builtin_isless'?
+           74 |   __builtin_ia32_emms();
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:74:23: error: too few arguments to function call, expected 2, have 0
+           74 |   __builtin_ia32_emms();
+              |   ~~~~~~~~~~~~~~~~~~~~^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:165:22: error: use of undeclared identifier '__builtin_ia32_packsswb128'
+          165 |     return __trunc64(__builtin_ia32_packsswb128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:191:22: error: use of undeclared identifier '__builtin_ia32_packssdw128'
+          191 |     return __trunc64(__builtin_ia32_packssdw128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:217:22: error: use of undeclared identifier '__builtin_ia32_packuswb128'
+          217 |     return __trunc64(__builtin_ia32_packuswb128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:707:22: error: use of undeclared identifier '__builtin_ia32_pmaddwd128'
+          707 |     return __trunc64(__builtin_ia32_pmaddwd128((__v8hi)__anyext128(__m1),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:729:22: error: use of undeclared identifier '__builtin_ia32_pmulhw128'
+          729 |     return __trunc64(__builtin_ia32_pmulhw128((__v8hi)__anyext128(__m1),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:774:22: error: use of undeclared identifier '__builtin_ia32_psllw128'; did you mean '__builtin_arm_wsr128'?
+          774 |     return __trunc64(__builtin_ia32_psllw128((__v8hi)__anyext128(__m),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:774:46: error: cannot initialize a parameter of type 'const char *' with an rvalue of type '__v8hi' (vector of 8 'short' values)
+          774 |     return __trunc64(__builtin_ia32_psllw128((__v8hi)__anyext128(__m),
+              |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~
+          775 |                                              (__v8hi)__anyext128(__count)));
+              |                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:59:44: note: expanded from macro '__trunc64'
+           59 |   (__m64) __builtin_shufflevector((__v2di)(x), __extension__(__v2di){}, 0)
+              |                                            ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:797:22: error: use of undeclared identifier '__builtin_ia32_psllwi128'
+          797 |     return __trunc64(__builtin_ia32_psllwi128((__v8hi)__anyext128(__m),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:821:22: error: use of undeclared identifier '__builtin_ia32_pslld128'
+          821 |     return __trunc64(__builtin_ia32_pslld128((__v4si)__anyext128(__m),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:844:22: error: use of undeclared identifier '__builtin_ia32_pslldi128'
+          844 |     return __trunc64(__builtin_ia32_pslldi128((__v4si)__anyext128(__m),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:865:22: error: use of undeclared identifier '__builtin_ia32_psllq128'
+          865 |     return __trunc64(__builtin_ia32_psllq128((__v2di)__anyext128(__m),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:886:22: error: use of undeclared identifier '__builtin_ia32_psllqi128'
+          886 |     return __trunc64(__builtin_ia32_psllqi128((__v2di)__anyext128(__m),
+              |                      ^
+        fatal error: too many errors emitted, stopping now [-ferror-limit=]
+        20 errors generated.
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:188 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_X86_CRC32"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_X86_CRC32"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_be931
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_X86_CRC32  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_be931.dir/src.cxx.o -MF CMakeFiles/cmTC_be931.dir/src.cxx.o.d -o CMakeFiles/cmTC_be931.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx
+        FAILED: CMakeFiles/cmTC_be931.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_X86_CRC32  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_be931.dir/src.cxx.o -MF CMakeFiles/cmTC_be931.dir/src.cxx.o.d -o CMakeFiles/cmTC_be931.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx:2:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/x86gprintrin.h:14:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/hresetintrin.h:42:27: error: invalid input constraint 'a' in asm
+           42 |   __asm__ ("hreset $0" :: "a"(__eax));
+              |                           ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/x86gprintrin.h:26:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/crc32intrin.h:33:10: error: use of undeclared identifier '__builtin_ia32_crc32qi'
+           33 |   return __builtin_ia32_crc32qi(__C, __D);
+              |          ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/crc32intrin.h:53:10: error: use of undeclared identifier '__builtin_ia32_crc32hi'; did you mean '__builtin_arm_crc32h'?
+           53 |   return __builtin_ia32_crc32hi(__C, __D);
+              |          ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/crc32intrin.h:73:10: error: use of undeclared identifier '__builtin_ia32_crc32si'
+           73 |   return __builtin_ia32_crc32si(__C, __D);
+              |          ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/x86gprintrin.h:34:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:39:3: error: use of undeclared identifier '__builtin_ia32_aadd32'; did you mean '__builtin_arm_addg'?
+           39 |   __builtin_ia32_aadd32((int *)__A, __B);
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:39:3: error: argument to '__builtin_arm_addg' must be a constant integer
+           39 |   __builtin_ia32_aadd32((int *)__A, __B);
+              |   ^                                 ~~~
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:61:3: error: use of undeclared identifier '__builtin_ia32_aand32'
+           61 |   __builtin_ia32_aand32((int *)__A, __B);
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:83:3: error: use of undeclared identifier '__builtin_ia32_aor32'
+           83 |   __builtin_ia32_aor32((int *)__A, __B);
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:105:3: error: use of undeclared identifier '__builtin_ia32_axor32'
+          105 |   __builtin_ia32_axor32((int *)__A, __B);
+              |   ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-tmXzUu/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:20:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:74:3: error: use of undeclared identifier '__builtin_ia32_emms'; did you mean '__builtin_isless'?
+           74 |   __builtin_ia32_emms();
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:74:23: error: too few arguments to function call, expected 2, have 0
+           74 |   __builtin_ia32_emms();
+              |   ~~~~~~~~~~~~~~~~~~~~^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:165:22: error: use of undeclared identifier '__builtin_ia32_packsswb128'
+          165 |     return __trunc64(__builtin_ia32_packsswb128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:191:22: error: use of undeclared identifier '__builtin_ia32_packssdw128'
+          191 |     return __trunc64(__builtin_ia32_packssdw128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:217:22: error: use of undeclared identifier '__builtin_ia32_packuswb128'
+          217 |     return __trunc64(__builtin_ia32_packuswb128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:707:22: error: use of undeclared identifier '__builtin_ia32_pmaddwd128'
+          707 |     return __trunc64(__builtin_ia32_pmaddwd128((__v8hi)__anyext128(__m1),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:729:22: error: use of undeclared identifier '__builtin_ia32_pmulhw128'
+          729 |     return __trunc64(__builtin_ia32_pmulhw128((__v8hi)__anyext128(__m1),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:774:22: error: use of undeclared identifier '__builtin_ia32_psllw128'; did you mean '__builtin_arm_wsr128'?
+          774 |     return __trunc64(__builtin_ia32_psllw128((__v8hi)__anyext128(__m),
+              |                      ^
+        fatal error: too many errors emitted, stopping now [-ferror-limit=]
+        20 errors generated.
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:194 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_NEON_CRC32"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fDnxPK"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fDnxPK"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_NEON_CRC32"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fDnxPK'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_7e3f9
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_NEON_CRC32  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_7e3f9.dir/src.cxx.o -MF CMakeFiles/cmTC_7e3f9.dir/src.cxx.o.d -o CMakeFiles/cmTC_7e3f9.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fDnxPK/src.cxx
+        FAILED: CMakeFiles/cmTC_7e3f9.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_NEON_CRC32  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_7e3f9.dir/src.cxx.o -MF CMakeFiles/cmTC_7e3f9.dir/src.cxx.o.d -o CMakeFiles/cmTC_7e3f9.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fDnxPK/src.cxx
+        /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-fDnxPK/src.cxx:5:10: error: always_inline function '__crc32cw' requires target feature 'crc', but would be inlined into function 'main' that is compiled without support for 'crc'
+            5 |   return __crc32cw(0, 1);
+              |          ^
+        1 error generated.
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:201 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_BMI2"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_BMI2"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_f3353
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_BMI2  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_f3353.dir/src.cxx.o -MF CMakeFiles/cmTC_f3353.dir/src.cxx.o.d -o CMakeFiles/cmTC_f3353.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx
+        FAILED: CMakeFiles/cmTC_f3353.dir/src.cxx.o 
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_BMI2  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_f3353.dir/src.cxx.o -MF CMakeFiles/cmTC_f3353.dir/src.cxx.o.d -o CMakeFiles/cmTC_f3353.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx:2:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/x86gprintrin.h:14:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/hresetintrin.h:42:27: error: invalid input constraint 'a' in asm
+           42 |   __asm__ ("hreset $0" :: "a"(__eax));
+              |                           ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/x86gprintrin.h:26:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/crc32intrin.h:33:10: error: use of undeclared identifier '__builtin_ia32_crc32qi'
+           33 |   return __builtin_ia32_crc32qi(__C, __D);
+              |          ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/crc32intrin.h:53:10: error: use of undeclared identifier '__builtin_ia32_crc32hi'; did you mean '__builtin_arm_crc32h'?
+           53 |   return __builtin_ia32_crc32hi(__C, __D);
+              |          ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/crc32intrin.h:73:10: error: use of undeclared identifier '__builtin_ia32_crc32si'
+           73 |   return __builtin_ia32_crc32si(__C, __D);
+              |          ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:17:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/x86gprintrin.h:34:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:39:3: error: use of undeclared identifier '__builtin_ia32_aadd32'; did you mean '__builtin_arm_addg'?
+           39 |   __builtin_ia32_aadd32((int *)__A, __B);
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:39:3: error: argument to '__builtin_arm_addg' must be a constant integer
+           39 |   __builtin_ia32_aadd32((int *)__A, __B);
+              |   ^                                 ~~~
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:61:3: error: use of undeclared identifier '__builtin_ia32_aand32'
+           61 |   __builtin_ia32_aand32((int *)__A, __B);
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:83:3: error: use of undeclared identifier '__builtin_ia32_aor32'
+           83 |   __builtin_ia32_aor32((int *)__A, __B);
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/raointintrin.h:105:3: error: use of undeclared identifier '__builtin_ia32_axor32'
+          105 |   __builtin_ia32_axor32((int *)__A, __B);
+              |   ^
+        In file included from /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-9a1Ryy/src.cxx:2:
+        In file included from /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/immintrin.h:20:
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:14:2: error: "This header is only meant to be used on x86 and x64 architecture"
+           14 | #error "This header is only meant to be used on x86 and x64 architecture"
+              |  ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:74:3: error: use of undeclared identifier '__builtin_ia32_emms'; did you mean '__builtin_isless'?
+           74 |   __builtin_ia32_emms();
+              |   ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:74:23: error: too few arguments to function call, expected 2, have 0
+           74 |   __builtin_ia32_emms();
+              |   ~~~~~~~~~~~~~~~~~~~~^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:165:22: error: use of undeclared identifier '__builtin_ia32_packsswb128'
+          165 |     return __trunc64(__builtin_ia32_packsswb128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:191:22: error: use of undeclared identifier '__builtin_ia32_packssdw128'
+          191 |     return __trunc64(__builtin_ia32_packssdw128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:217:22: error: use of undeclared identifier '__builtin_ia32_packuswb128'
+          217 |     return __trunc64(__builtin_ia32_packuswb128(
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:707:22: error: use of undeclared identifier '__builtin_ia32_pmaddwd128'
+          707 |     return __trunc64(__builtin_ia32_pmaddwd128((__v8hi)__anyext128(__m1),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:729:22: error: use of undeclared identifier '__builtin_ia32_pmulhw128'
+          729 |     return __trunc64(__builtin_ia32_pmulhw128((__v8hi)__anyext128(__m1),
+              |                      ^
+        /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/mmintrin.h:774:22: error: use of undeclared identifier '__builtin_ia32_psllw128'; did you mean '__builtin_arm_wsr128'?
+          774 |     return __trunc64(__builtin_ia32_psllw128((__v8hi)__anyext128(__m),
+              |                      ^
+        fatal error: too many errors emitted, stopping now [-ferror-limit=]
+        20 errors generated.
+        ninja: build stopped: subcommand failed.
+        
+      exitCode: 1
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckCXXSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "CMakeLists.txt:207 (check_cxx_source_compiles)"
+    checks:
+      - "Performing Test SNAPPY_HAVE_NEON"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0032B3"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0032B3"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_CXX_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti"
+      CMAKE_CXX_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "SNAPPY_HAVE_NEON"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0032B3'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_7607f
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DSNAPPY_HAVE_NEON  -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti  -std=c++11 -fPIE -MD -MT CMakeFiles/cmTC_7607f.dir/src.cxx.o -MF CMakeFiles/cmTC_7607f.dir/src.cxx.o.d -o CMakeFiles/cmTC_7607f.dir/src.cxx.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-0032B3/src.cxx
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -Wall -Wextra -Wno-sign-compare -fno-exceptions -fno-rtti -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_7607f.dir/src.cxx.o -o cmTC_7607f  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckSymbolExists.cmake:154 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckSymbolExists.cmake:66 (__CHECK_SYMBOL_EXISTS_IMPL)"
+      - "CMakeLists.txt:220 (check_symbol_exists)"
+    checks:
+      - "Looking for mmap"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-FOFQXn"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-FOFQXn"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_FUNC_MMAP"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-FOFQXn'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_519e3
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat   -fPIE -MD -MT CMakeFiles/cmTC_519e3.dir/CheckSymbolExists.c.o -MF CMakeFiles/cmTC_519e3.dir/CheckSymbolExists.c.o.d -o CMakeFiles/cmTC_519e3.dir/CheckSymbolExists.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-FOFQXn/CheckSymbolExists.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_519e3.dir/CheckSymbolExists.c.o -o cmTC_519e3  -latomic -lm && :
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckSymbolExists.cmake:154 (try_compile)"
+      - "/home/nayorauraxx/Android/Sdk/cmake/3.30.3/share/cmake-3.30/Modules/CheckSymbolExists.cmake:66 (__CHECK_SYMBOL_EXISTS_IMPL)"
+      - "CMakeLists.txt:221 (check_symbol_exists)"
+    checks:
+      - "Looking for sysconf"
+    directories:
+      source: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-8r905C"
+      binary: "/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-8r905C"
+    cmakeVariables:
+      ANDROID_ABI: "arm64-v8a"
+      ANDROID_ARM_MODE: "thumb"
+      ANDROID_PIE: "TRUE"
+      ANDROID_PLATFORM: "android-29"
+      ANDROID_STL: "c++_static"
+      ANDROID_TOOLCHAIN: "clang"
+      CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-scan-deps"
+      CMAKE_CXX_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_COMPILER_TARGET: "aarch64-none-linux-android29"
+      CMAKE_C_FLAGS: "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat "
+      CMAKE_C_FLAGS_DEBUG: "-fno-limit-debug-info "
+      CMAKE_EXE_LINKER_FLAGS: "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments  "
+      CMAKE_POSITION_INDEPENDENT_CODE: "TRUE"
+      CMAKE_SYSROOT: "/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    buildResult:
+      variable: "HAVE_FUNC_SYSCONF"
+      cached: true
+      stdout: |
+        Change Dir: '/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-8r905C'
+        
+        Run Build Command(s): /home/nayorauraxx/Android/Sdk/cmake/3.30.3/bin/ninja -v cmTC_be593
+        [1/2] /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot   -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat   -fPIE -MD -MT CMakeFiles/cmTC_be593.dir/CheckSymbolExists.c.o -MF CMakeFiles/cmTC_be593.dir/CheckSymbolExists.c.o.d -o CMakeFiles/cmTC_be593.dir/CheckSymbolExists.c.o -c /home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/CMakeScratch/TryCompile-8r905C/CheckSymbolExists.c
+        [2/2] : && /home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android29 --sysroot=/home/nayorauraxx/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments CMakeFiles/cmTC_be593.dir/CheckSymbolExists.c.o -o cmTC_be593  -latomic -lm && :
+        
+      exitCode: 0
+...

@@ -1,0 +1,183 @@
+# Diário de Otimização de GPU — Xclipse 530 / GOW1
+
+Registro cronológico de medições reais, hipóteses e mudanças. Números são do
+Galaxy A55 (`RXCXB05B1FZ`, Exynos 1480, Xclipse 530, RADV v1.9.5) e não são
+estimativas.
+
+---
+
+## 2026-12-12 — Fase A.1: menu, cela, corredor e resolves
+
+### Ferramenta
+
+- Criado `tools/xclipse.lua` (console ADB): status/GPU/watch, launch, autoplay,
+  pad/`.pad`, config pull/push, bench com backup/restore, análise de `xe.log`.
+- Criado `tools/pad/gow1_menu.pad` (menu por swaps) e `tools/pad/gow1_auto.pad`
+  (rota completa, mantido para replay manual).
+- `docs/XCLIPSE_CONSOLE.md` documenta o uso.
+
+### Medições
+
+| Cena | FPS | GPU | Clock | Temp |
+|---|---:|---:|---:|---:|
+| `PRESS START` | 30,0 | 61% | 450 MHz | 55 °C |
+| Menu principal 3D | 25–28 | 100% | 1300 MHz | 74–77 °C |
+| Cela (gameplay inicial) | ~22 | 100% | 1152 MHz | 70–73 °C |
+| Corredor com light shafts | 18–20 | 100% | 1025–1152 MHz | 68–70 °C |
+| Pátio/sala após a cela | 27,9–28,7 | 100% | 1152 MHz | 69–73 °C |
+
+- O menu **não é UI 2D**: é uma cena UE3 3D com HDR/bloom e resolves. Por isso
+  satura a GPU e aquece o aparelho antes mesmo do jogo.
+- O `gpu_busy=100%` do sysfs coincide com o HUD; não é leitura presa. O clock cai
+  por throttle térmico (1300 → 1152 → 1025 MHz), derrubando o FPS.
+- A medição da cela/corredor exige esperar a cutscene e andar; navegação por A
+  com waits curtos ficou presa em `SELECT DIFFICULTY` e mediu o menu. Corrigido
+  com waits maiores + detecção de `XDROID-PAD checkpoint-reset`.
+
+### Diagnóstico dos resolves (breakdown + `resolve_dest_diag`)
+
+Resolve não-direto (VRS 1x1, cena inicial): ~5,8–6,8 ms/fr no total.
+
+- `VkDirectRefused ... reason L4043`: o resolve é color mas os tiles EDRAM são
+  de um **depth RT** (`kD24S8`), ou vice-versa. A engine reusa as mesmas tiles
+  para depth/color.
+- `VkDirectRefused ... reason L4120`: o resolve pede
+  `k_2_10_10_10_AS_10_10_10_10` (storage `k_2_10_10_10`) mas o RT está como
+  `k_2_10_10_10_FLOAT` (7e3). Formato de EDRAM e formato de armazenamento do RT
+  divergem.
+- `VkResolveNoStore`: destinos ainda não promovidos a `resolve_dest_storage`
+  no momento do resolve (`no promoted texture in the format`), forçando texload
+  posterior.
+
+### Mudança: ownership no direct-host (experimental)
+
+`vulkan_direct_host_resolve_owned_rects` (default `false`; prop ao vivo
+`debug.xendroid.resolve_owned_rects`):
+
+- No `TryDirectHostResolveCopy`, só entram retângulos cujo `key.is_depth` bate
+  com o tipo do resolve.
+- Se nenhum tile pertence ao tipo do resolve, a faixa é marcada como resolvida
+  sem copiar a superfície errada (evita dump/cópia de depth como color).
+- Se alguns tiles pertencem, o dispatch cobre só esses tiles
+  (`VkDirectOwnedPartial`), sem exigir cobertura total.
+- Gate: `SettingSpec` em `Vulkan`, toggle “Resolve direto só com tiles da mesma
+  superfície”.
+
+**Status:** código compilado; validação visual/A-B no aparelho pendente na hora
+da escrita. Se a cena perder efeitos (DOF/bloom), manter `false` e reavaliar.
+
+### Próximos passos
+
+1. Rodar `auto --goal corridor` e `ab --prop resolve_owned_rects` com o APK novo.
+2. Conferir screenshots antes/depois (sombras, HUD, iluminação) e o total
+   non-direct em `xe.log`.
+3. Se seguro, promover para o quirk do GOW1 em `game_quirks.cc` com
+   `IsMesaRadvDriver`.
+4. Atacar o mismatch de formato (`AS_10_10_10_10` ↔ 7e3) com variante de shader
+   baseada no formato real do RT, também atrás de cvar + A/B visual.
+5. Medir VRS 0/1/3 fixo desde o boot na mesma cena, sem trocar no meio.
+
+---
+
+## 2026-12-12 — Texture-only depth promovido no GOW1
+
+A/B controlado na mesma cena (pátio/“CHOOSE PATH”, VRS 0, R2SS):
+
+- OFF: 30 FPS, GPU 100% @1300 MHz, 74 °C.
+- ON: 30 FPS, GPU 100% @1152 MHz, 68 °C, imagem idêntica (screenshot
+  comparado).
+- O clock/temperatura menores mostram menos trabalho de GPU; o cap de 30
+  esconde o ganho de FPS nessa cena.
+
+Promovido para `game_quirks.cc`:
+`{0x4D5307D5, "vulkan_direct_host_resolve_texture_only", true, ...,
+IsMesaRadvDriver}`. O GOW1 usa `readback_resolve=none`, então não há leitura
+de depth pela CPU que exija a cópia para RAM.
+
+Também adicionado `tools/xclipse.lua segments XE.LOG` para gerar a tabela de
+ms por janela de frames automaticamente.
+
+## Dívida visual conhecida — GOW1 (não corrigir agora)
+
+Cena: cutscene logo após sair da cela (o "Shit." / Dom de costas e rosto).
+Sintoma: sombras muito duras/cortadas em preto sólido nas costas e no rosto.
+
+Referência visual: `final_xclipse_v195/08_ingame_vrs1.png` (run antiga) e a
+sessão jogada em 2026-12-12.
+
+Suspeitos, em ordem de probabilidade para o A/B futuro:
+
+1. `render_target_7e3_as_r11g11b10=true` — perde 2 bits de alpha de destino.
+2. `spirv_ps_relaxed_math=9` — FMA/relaxed math em pixel shaders.
+3. Caminho de shadow/depth (resolve `kD24S8`/ownership) e o modo MSAA/R2SS.
+4. `vulkan_msaa_single_sample_storage` / R2SS no alvo 2x.
+
+Status: **dívida visual**, prioridade depois de fechar os gargalos de GPU.
+Não alterar o quirk do GOW1 sem A/B nessa mesma cutscene e screenshot.
+
+## 2026-12-12 — A/B de resolves N/D no GOW1 (format alias x ownership)
+
+- **`vulkan_direct_host_resolve_format_alias`**: habilitado ao vivo reduziu os
+  N/D de ~4,76 → 1,62 ms/fr, mas a imagem ficou **estourada em branco/azul**
+  (`ab_resolve_format_alias_.../on.png`). O shader direct não reproduz a
+  semântica do copy staged para AS10 ↔ 7e3; o ganho era real, mas o resultado
+  é inválido. **Rejeitado**, default `false`; só volta com um shader dedicado
+  que faça a conversão bit-exata do caminho staged.
+- **`vulkan_direct_host_resolve_owned_rects`**: ON não mostrou ganho claro de
+  FPS (30,0 → 29,4 → 29,9 no A/B) e gerou `VkDirectOwnedSkip` em um resolve
+  **color** (`base 720 rows 45`) e `Partial` em depth (162/168 tiles). A
+  screenshot ON pareceu normal, mas pular color é arriscado para iluminação/
+  tonemapping; o “clareou e voltou” visto em gameplay foi o teste de format
+  alias, não este. **Manter `false`** até um A/B específico de luz.
+- Conclusão: os N/D de color precisam de um shader de conversão dedicado, não
+  do fast/full direct atual. O filtro de ownership só deve ser reconsiderado
+  para depth, com validação de sombra.
+
+## 2026-12-12 — NFS Most Wanted (`454107D9`, ISO Germany)
+
+Teste rápido de menu/Quick Race, VRS 0, RADV v1.9.5, breakdown + passes ligados
+(portanto os tempos abaixo incluem o custo dos timestamps; servem para comparar
+cenas, não como FPS absoluto).
+
+### Press Start (imagem parada)
+
+- 59 FPS, **20 draws, 18 passes**, GPU 62–84% a 864 MHz.
+- `gpu_exec=3,30 ms`, `resolve_ms=7,18 ms`, resolves somados `7,17 ms/fr`.
+- Top resolves: `1280x256 k_8_8_8_8 4x` **2,20 ms**;
+  `1280x720 k_8_8_8_8 1x` **1,66 ms** (2 resolves);
+  `1280x208 4x` 0,83 ms; depth `1280x256 4x` 0,48 + 0,35 ms; depth
+  `1280x208 4x` 0,38 ms.
+- Conclusão: o “Press Start” não é barato. A cena é 3D e o custo é
+  **resolve de 4x MSAA + clears de tela cheia**, não desenho de geometria.
+
+### Quick Race
+
+- 25–30 FPS, GPU 100% a 1152–1300 MHz, 70–75 °C; throttle para 1152 MHz.
+- `gpu_exec=12,10 ms`, `resolve_ms=10,06 ms`, `draws=2587`,
+  `render_passes=229`.
+- Passes (com timestamps): `1280x720` 15,61 ms (13,6 passes, 1166 draws);
+  `1280x256` **13,91 ms (88,9 passes, 3110 draws)**; `640x720` 5,30 ms;
+  `280x256` 5,19 ms; `1600x1600` 2,77 ms (sombras).
+- Resolves: depth `1600x1600` 3,03 ms + 2,47 ms (clear); color
+  `1280x256 4x` 2,32 ms; depth `1280x256 4x` 1,45 ms + 0,84 ms non-direct;
+  color `1280x720` 1,35 ms; `256x256 4x` 1,20 ms; etc.
+- `VK_EXT_multisampled_render_to_single_sampled` está na lista de extensões
+  suportadas pelo driver. O NFS **já usa RTs 4x MSAA nativos** no RADV
+  (`IsNonTurnipMobileTiler` exclui RADV, então `vulkan_msaa_4x_as_2x2` não é
+  aplicado). O gargalo não é “4x MSAA emulado”, e sim os **resolves compute
+  próprios + 88 passes em 1280x256**.
+
+### Caminho recomendado para o “MSAA nativo”
+
+1. Implementar o caminho `VK_EXT_multisampled_render_to_single_sampled`:
+   armazenamento 1x, rasterização no sample count guest (2x/4x) e resolve
+   automático pelo hardware. Isso elimina o storage 4x e os resolves compute
+   de cor, mantendo AA.
+2. Para títulos que não precisam de AA real, comparar com
+   `vulkan_msaa_single_sample_storage=true` (mais barato, sem MSAA efetivo).
+3. `msaa_4x_as_2x=true` é o meio-termo nativo (2x) para 4x em títulos pesados.
+4. O gargalo de **88,9 passes em 1280x256** precisa de investigação separada
+   (shadow/reflection passes) antes de prometer 30 FPS na corrida.
+
+Estado: config global restaurado de `bench/nfs_config_backup.toml`, jogo
+fechado, props limpas. Aparelho em resfriamento (GPU ~61 °C no fechamento).

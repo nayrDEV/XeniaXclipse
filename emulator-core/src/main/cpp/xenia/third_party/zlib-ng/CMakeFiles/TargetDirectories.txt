@@ -1,0 +1,10 @@
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/zlib.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/zlibstatic.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/package.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/package_source.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/edit_cache.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/rebuild_cache.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/list_install_components.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/install.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/install/local.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/zlib-ng/CMakeFiles/install/strip.dir

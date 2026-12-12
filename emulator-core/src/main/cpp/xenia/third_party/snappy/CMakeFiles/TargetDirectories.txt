@@ -1,0 +1,7 @@
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/snappy.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/edit_cache.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/rebuild_cache.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/list_install_components.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/install.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/install/local.dir
+/home/nayorauraxx/Desktop/XeniaXclipse/emulator-core/src/main/cpp/xenia/third_party/snappy/CMakeFiles/install/strip.dir

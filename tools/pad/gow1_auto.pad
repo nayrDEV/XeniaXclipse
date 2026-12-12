@@ -1,0 +1,47 @@
+# Gears of War 1 (4D5307D5) - Act 1 autoplay, swap-clocked.
+#
+# Starts on the title screen. Menu path:
+#   PRESS START -> MAIN MENU -> CAMPAIGN -> SINGLE PLAYER -> SELECT DIFFICULTY
+#   -> CASUAL -> opening cutscene -> cell -> corridor -> first room.
+#
+# The menu transitions take ~9 s on the A55, so the idles are generous. The
+# opening cutscene is real-time and not skippable; the script waits it out,
+# then walks forward through the cell door with the player still in cover.
+#
+# Markers in xe.log:
+#   XDROID-PAD mark cell      - control handed over, still in the cell
+#   XDROID-PAD mark corridor  - first room after the corridor
+#
+# Replay: tools/xclipse.lua auto --goal corridor
+
+wait title 4D5307D5 180
+idle 300
+START
+idle 30
+idle 300
+A
+idle 30
+idle 300
+A
+idle 30
+idle 540
+A
+idle 30
+idle 2400
+mark cell
+hold LY=-1
+idle 900
+release all
+idle 120
+hold LY=-1
+idle 900
+release all
+idle 120
+hold LY=-1
+idle 900
+release all
+idle 120
+mark corridor
+idle 1800
+release all
+end

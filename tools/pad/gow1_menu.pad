@@ -1,0 +1,27 @@
+# Gears of War 1 (4D5307D5) - title -> Act 1, swap-clocked menu navigation.
+#
+# The game resets pad scripts when it loads a checkpoint (control handover),
+# so this script only drives the menus. tools/xclipse.lua auto waits for the
+# XDROID-PAD checkpoint-reset line and then walks with live pad commands,
+# which are not tied to the script thread.
+#
+# Menu path: PRESS START -> MAIN MENU -> CAMPAIGN -> SINGLE PLAYER
+#            -> SELECT DIFFICULTY -> CASUAL.
+#
+# Transitions take ~9 s at 25-30 fps on the A55; the idles are generous.
+
+wait title 4D5307D5 180
+idle 300
+START
+idle 30
+idle 300
+A
+idle 30
+idle 300
+A
+idle 30
+idle 480
+A
+idle 30
+idle 600
+end
