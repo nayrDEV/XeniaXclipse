@@ -1,7 +1,9 @@
 package com.xeniaxclipse.emu.driver
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import com.xeniaxclipse.emu.config.ConfigRepository
 import kotlinx.coroutines.Dispatchers
@@ -60,10 +62,27 @@ class DriverRepository(
 
     fun checkAndApplyBootCanaryRollback(): BootCanaryRecord? {
         val rolledBack = bootCanary.consumeCrashRollback() ?: return null
+        val emuExitReason = lastEmuExitReasonSince(rolledBack.armedAtEpochMs)
+        if (!BootCanary.shouldRollbackForExitReason(emuExitReason)) {
+            return null
+        }
         val fallback = rolledBack.fallbackDriverPath.takeIf { it.isNotBlank() && File(it).exists() }.orEmpty()
         applyActiveDriverPath(fallback)
         _lastRollbackNotice.value = rolledBack
         return rolledBack
+    }
+
+    private fun lastEmuExitReasonSince(armedAtEpochMs: Long): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return null
+            val emuProcess = "${context.packageName}:emu"
+            am.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+                .firstOrNull { info ->
+                    info.processName == emuProcess && info.timestamp >= armedAtEpochMs - 2_000L
+                }
+                ?.reason
+        }.getOrNull()
     }
 
     fun dismissRollbackNotice() {

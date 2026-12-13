@@ -1,7 +1,9 @@
 package com.xeniaxclipse.emu.driver
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -29,5 +31,20 @@ class BootCanaryTest {
         canary.arm("t27", "RADV T27", "/data/driver/t27/vulkan.radeon.so", "")
         canary.disarm()
         assertNull(canary.consumeCrashRollback())
+    }
+
+    @Test
+    fun `only rolls back driver on actual crash or init failure exit reasons`() {
+        assertTrue(BootCanary.shouldRollbackForExitReason(null))
+        assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_CRASH))
+        assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_CRASH_NATIVE))
+        assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_SIGNALED))
+        assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_INITIALIZATION_FAILURE))
+
+        assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_EXIT_SELF))
+        assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_USER_REQUESTED))
+        assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_USER_STOPPED))
+        assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_ANR))
+        assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_LOW_MEMORY))
     }
 }

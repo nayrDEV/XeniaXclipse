@@ -713,10 +713,6 @@ static const Quirk kQuirks[] = {
      "VSM shadow maps (k_16_16, bias +10) resolve as signed integers"},
     {0x4156082F, "texture_integer_num_format", true,
      "VSM shadow maps sample depth moments as integers"},
-    // Left 4 Dead (GOTY): VGUI resolves small (< 64 KB) glyph textures and
-    // reads them back immediately on CPU; 'fast' avoids stale glyphs without
-    // any SIGSEGV-blocking hook (dfdx047/Xenolith f2703a878, Guard D1).
-    {0x45410830, "readback_resolve", "fast", "unreadable menu and HUD text"},
     // Split/Second: on the Qualcomm proprietary driver, the host-mapped shared
     // memory path breaks loading / geometry; keep zero-copy enabled there
     // (dfdx047/Xenolith b1cbd0c49, Guard D9).
@@ -762,7 +758,87 @@ static const Quirk kQuirks[] = {
      "4x depth-only draws into the 1x surface of their samples"},
     {0x5553085D, "vulkan_samples_as_pixels_simple_ps", true,
      "4x draws with simple pixel shaders into the 1x surface"},
+    // Portal: Still Alive (58410960, Source Engine): AppChooser_360.dll runs
+    // twin XAudio mixer threads (CPU 4/5) that intermittently deadlock in a
+    // spinlock at lr=8A013E94 before RelaunchTitle under inline lwarx/stwcx.
+    // and back-to-back AAudio top-up bursts (Galaxy A55: 1/6 pass with default
+    // vs 5/5 pass with a64_native_reserved_ops=false; Source Engine GPU/VGUI
+    // rules live in kSourceEngineProfile below).
+    {0x58410960, "a64_native_reserved_ops", false,
+     "eliminates intermittent AppChooser_360.dll XAudio spinlock deadlock on "
+     "startup/relaunch (lr=8A013E94)"},
+    {0x58410960, "apu_pump_topup", false,
+     "prevents 0 ms back-to-back XAudio callback bursts during AppChooser "
+     "Bink/relaunch"},
+    {0x58410960, "apu_adaptive_queue", false,
+     "keeps steady 5.33 ms audio cadence during AppChooser relaunch"},
 };
+
+// Reusable per-engine quirk profiles (applied before title-specific kQuirks so
+// a title can still refine individual keys, and before per-game .config.toml
+// files so user overrides always win).
+struct EngineQuirkEntry {
+  const char* cvar;
+  QuirkValue value;
+  const char* note;
+  bool (*host_condition)() = nullptr;
+};
+
+struct EngineProfile {
+  const char* name;
+  const uint32_t* titles;
+  size_t title_count;
+  const EngineQuirkEntry* quirks;
+  size_t quirk_count;
+};
+
+// Valve Source Engine titles:
+// - VGUI resolves small (< 64 KB) glyph textures and reads them back on CPU
+//   immediately; readback_resolve="fast" avoids garbled text ("PFPPPIPPP" in
+//   Portal, unreadable HUD in Left 4 Dead, dfdx047/Xenolith Guard D1).
+// - Explicitly resets aggressive global UE3-oriented flags (7e3->R11G11B10,
+//   relaxed PS math, single-sample MSAA storage) so Source's multi-pass HDR
+//   lighting and portals never turn pitch-black even if the user selected
+//   an aggressive global preset.
+static constexpr uint32_t kSourceEngineTitles[] = {
+    0x58410960,  // Portal: Still Alive
+    0x4541080F,  // The Orange Box (Half-Life 2 / Portal / TF2)
+    0x45410830,  // Left 4 Dead
+    0x454108D4,  // Left 4 Dead 2
+    0x45410912,  // Portal 2
+};
+
+static const EngineQuirkEntry kSourceEngineQuirks[] = {
+    {"readback_resolve", "fast",
+     "Source Engine VGUI glyph readback avoids garbled menu/HUD text"},
+    {"occlusion_query", "fast",
+     "Source Engine visibility culling uses real occlusion queries"},
+    {"render_target_7e3_as_r11g11b10", false,
+     "Source Engine 7e3 HDR passes require destination alpha and full 7e3 format"},
+    {"spirv_ps_relaxed_math", int64_t(0),
+     "Source Engine multi-pass shaders rely on SM3 0*inf=0 and exact math"},
+    {"vulkan_msaa_single_sample_storage", false,
+     "Source Engine MSAA passes require full sample storage"},
+    {"msaa_4x_as_2x", false,
+     "Source Engine MSAA passes require native sample count"},
+    {"alpha_to_coverage_as_alpha_test", false,
+     "Source Engine decals/transparencies require real alpha-to-coverage"},
+};
+
+static const EngineProfile kEngineProfiles[] = {
+    {"Source Engine", kSourceEngineTitles, std::size(kSourceEngineTitles),
+     kSourceEngineQuirks, std::size(kSourceEngineQuirks)},
+};
+
+static bool EngineProfileMatchesTitle(const EngineProfile& profile,
+                                      uint32_t title_id) {
+  for (size_t i = 0; i < profile.title_count; ++i) {
+    if (profile.titles[i] == title_id) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Mathematically exact, host-driver-scoped GPU optimizations applied to ALL
 // titles on matching drivers unless overridden by global config, per-game
@@ -862,6 +938,21 @@ size_t Apply(uint32_t title_id) {
     UserGameConfigKeys().clear();
   }
   size_t applied = 0;
+  for (const auto& profile : kEngineProfiles) {
+    if (!EngineProfileMatchesTitle(profile, title_id)) {
+      continue;
+    }
+    for (size_t i = 0; i < profile.quirk_count; ++i) {
+      const auto& entry = profile.quirks[i];
+      Quirk q{title_id, entry.cvar, entry.value, entry.note,
+              entry.host_condition};
+      if (ApplyOne(q)) {
+        XELOGI("Engine quirk ({}) for {:08X}: {} ({})", profile.name, title_id,
+               q.cvar, q.note);
+        ++applied;
+      }
+    }
+  }
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id) {
       continue;
@@ -904,6 +995,24 @@ size_t ApplyDeferredHostQuirks() {
   }
   if (!title_id) {
     return applied;
+  }
+  for (const auto& profile : kEngineProfiles) {
+    if (!EngineProfileMatchesTitle(profile, title_id)) {
+      continue;
+    }
+    for (size_t i = 0; i < profile.quirk_count; ++i) {
+      const auto& entry = profile.quirks[i];
+      if (!entry.host_condition || user_keys.count(entry.cvar) > 0) {
+        continue;
+      }
+      Quirk q{title_id, entry.cvar, entry.value, entry.note,
+              entry.host_condition};
+      if (ApplyOne(q)) {
+        XELOGI("Deferred host engine quirk ({}) for {:08X}: {} ({})",
+               profile.name, title_id, q.cvar, q.note);
+        ++applied;
+      }
+    }
   }
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id || !quirk.host_condition) {

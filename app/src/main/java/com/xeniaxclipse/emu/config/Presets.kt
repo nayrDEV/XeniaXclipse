@@ -12,17 +12,19 @@ object Presets {
         ConfigPreset(
             id = "xclipse_balanced",
             name = "Xclipse Balanceado",
-            description = "FBO nativo + GPL + Relaxed Math + Auto-VRS térmico.",
+            description = "Seguro em todas as engines (UE3, Source, EA): otimizações exatas automáticas por jogo + GPL + Auto-VRS térmico.",
             values = mapOf(
                 "render_target_path" to "performance",
                 "readback_resolve" to "uma",
-                "occlusion_query" to "fake",
+                "occlusion_query" to "fast",
                 "draw_resolution_scale_x" to 1,
                 "vulkan_shading_rate" to 0,
                 "vulkan_auto_vrs_thermal" to true,
                 "msaa_4x_as_2x" to false,
                 "alpha_to_coverage_as_alpha_test" to false,
-                "spirv_ps_relaxed_math" to 1,
+                "spirv_ps_relaxed_math" to 0,
+                "render_target_7e3_as_r11g11b10" to false,
+                "vulkan_msaa_single_sample_storage" to false,
                 "vulkan_async_skip_draws" to true,
                 "vulkan_graphics_pipeline_library" to true,
                 "vulkan_pipeline_creation_threads" to 4,
@@ -39,8 +41,8 @@ object Presets {
         ),
         ConfigPreset(
             id = "xclipse_max_fps",
-            name = "Xclipse Max FPS (GPU)",
-            description = "VRS 2x1, MSAA 1x DCC, 7e3 32bpp, PS FMA e NGG Culling para extrair FPS na GPU.",
+            name = "Xclipse Max FPS (Agressivo / UE3)",
+            description = "VRS 2x1, MSAA 1x DCC, 7e3 32bpp e PS FMA. Máximo FPS em UE3/corrida; jogos Source Engine devem usar Balanceado.",
             values = mapOf(
                 "render_target_path" to "performance",
                 "readback_resolve" to "none",
