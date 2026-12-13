@@ -940,16 +940,28 @@ void SpirvShaderTranslator::ProcessAluInstruction(
   alu_op_result_rounding_sensitive_ =
       alu_vector_rounding_sensitive_components_ != 0;
   current_alu_mul_taint_ = mul_taint & 0x03;
-  spv::Id vector_result = ProcessVectorAluOperation(
-      instr, memexport_eM_potentially_written_before, predicate_written_vector);
+  spv::Id vector_result = spv::NoResult;
+  {
+    SpirvBuilder::ScopedRelaxedPrecision vec_relaxed(
+        *builder_, ps_precision_plan_.IsAluVectorRelaxed(instruction_address));
+    vector_result = ProcessVectorAluOperation(
+        instr, memexport_eM_potentially_written_before,
+        predicate_written_vector);
+  }
 
   bool predicate_written_scalar = false;
   alu_vector_rounding_sensitive_components_ = 0;
   alu_op_result_rounding_sensitive_ =
       shader.IsAluScalarResultRoundingSensitive(instruction_address);
   current_alu_mul_taint_ = (mul_taint >> 2) & 0x03;
-  spv::Id scalar_result = ProcessScalarAluOperation(
-      instr, memexport_eM_potentially_written_before, predicate_written_scalar);
+  spv::Id scalar_result = spv::NoResult;
+  {
+    SpirvBuilder::ScopedRelaxedPrecision sca_relaxed(
+        *builder_, ps_precision_plan_.IsAluScalarRelaxed(instruction_address));
+    scalar_result = ProcessScalarAluOperation(
+        instr, memexport_eM_potentially_written_before,
+        predicate_written_scalar);
+  }
   if (scalar_result != spv::NoResult) {
     EnsureBuildPointAvailable();
     builder_->createStore(scalar_result, var_main_previous_scalar_);
@@ -958,8 +970,11 @@ void SpirvShaderTranslator::ProcessAluInstruction(
     // same value back to ps.
     if (instr.scalar_result.GetUsedWriteMask()) {
       EnsureBuildPointAvailable();
-      scalar_result =
-          builder_->createLoad(var_main_previous_scalar_, spv::NoPrecision);
+      scalar_result = builder_->createLoad(
+          var_main_previous_scalar_,
+          ps_precision_plan_.IsPreviousScalarRelaxed()
+              ? spv::Decoration::RelaxedPrecision
+              : spv::NoPrecision);
     }
   }
 

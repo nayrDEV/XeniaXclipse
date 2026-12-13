@@ -396,6 +396,11 @@ static const Quirk kQuirks[] = {
      "color resolves stay in promoted textures without guest RAM copy "
      "(readback_resolve is none; A/B -1.43 ms/fr resolve, identical)",
      IsMesaRadvDriver},
+    {0x4D5307D5, "spirv_ps_relaxed_precision", int64_t(2),
+     "selective FP16 RelaxedPrecision for pure color/lighting PS math "
+     "(dataflow-guarded FP32 UVs/vPos/depth/comparisons; 1280x512 -5.2%, "
+     "GPU busy 100% -> 94.5% @ 1300 MHz, identical)",
+     IsMesaRadvDriver},
     {0x4D5307D5, "vulkan_shading_rate", int64_t(1),
      "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},

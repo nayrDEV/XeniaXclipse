@@ -15,6 +15,16 @@
 namespace xe {
 namespace gpu {
 
+void SpirvBuilder::MaybeDecorateRelaxed(spv::Id id, spv::Id type_id) {
+  if (!relaxed_precision_ || id == spv::NoResult || type_id == spv::NoType ||
+      isConstant(id) || isSpecConstant(id)) {
+    return;
+  }
+  if (isFloatType(getScalarTypeId(type_id))) {
+    addDecoration(id, spv::Decoration::RelaxedPrecision);
+  }
+}
+
 spv::Id SpirvBuilder::createTriOp(spv::Op op_code, spv::Id type_id,
                                   spv::Id operand1, spv::Id operand2,
                                   spv::Id operand3) {
@@ -33,8 +43,12 @@ spv::Id SpirvBuilder::createTriOp(spv::Op op_code, spv::Id type_id,
       operand1 = smearScalar(spv::NoPrecision, operand1, bool_vec_type);
     }
   }
-  return spv::Builder::createTriOp(op_code, type_id, operand1, operand2,
-                                   operand3);
+  spv::Id result =
+      spv::Builder::createTriOp(op_code, type_id, operand1, operand2, operand3);
+  if (op_code == spv::OpSelect) {
+    MaybeDecorateRelaxed(result, type_id);
+  }
+  return result;
 }
 
 spv::Id SpirvBuilder::createQuadOp(spv::Op op_code, spv::Id type_id,
@@ -67,6 +81,7 @@ spv::Id SpirvBuilder::createNoContractionUnaryOp(spv::Op op_code,
   if (!allow_contraction_) {
     addDecoration(result, spv::DecorationNoContraction);
   }
+  MaybeDecorateRelaxed(result, type_id);
   return result;
 }
 
@@ -77,6 +92,7 @@ spv::Id SpirvBuilder::createNoContractionBinOp(spv::Op op_code, spv::Id type_id,
   if (!allow_contraction_) {
     addDecoration(result, spv::DecorationNoContraction);
   }
+  MaybeDecorateRelaxed(result, type_id);
   return result;
 }
 
@@ -91,6 +107,7 @@ spv::Id SpirvBuilder::createUnaryBuiltinCall(spv::Id result_type,
   instruction->addIdOperand(operand);
   spv::Id result = instruction->getResultId();
   getBuildPoint()->addInstruction(std::move(instruction));
+  MaybeDecorateRelaxed(result, result_type);
   return result;
 }
 
@@ -106,6 +123,7 @@ spv::Id SpirvBuilder::createBinBuiltinCall(spv::Id result_type,
   instruction->addIdOperand(operand2);
   spv::Id result = instruction->getResultId();
   getBuildPoint()->addInstruction(std::move(instruction));
+  MaybeDecorateRelaxed(result, result_type);
   return result;
 }
 
@@ -123,6 +141,7 @@ spv::Id SpirvBuilder::createTriBuiltinCall(spv::Id result_type,
   instruction->addIdOperand(operand3);
   spv::Id result = instruction->getResultId();
   getBuildPoint()->addInstruction(std::move(instruction));
+  MaybeDecorateRelaxed(result, result_type);
   return result;
 }
 

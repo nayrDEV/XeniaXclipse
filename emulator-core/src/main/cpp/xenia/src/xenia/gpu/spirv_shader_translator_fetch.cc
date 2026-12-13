@@ -3197,6 +3197,16 @@ void SpirvShaderTranslator::ProcessTextureFetchInstruction(
     xe::bit_scan_forward(used_result_components, &result_component_index);
     result_vector = result[result_component_index];
   }
+  if (ps_relaxed_precision_mode_ >= 2 &&
+      instr.result.storage_target == InstructionStorageTarget::kRegister &&
+      instr.result.storage_addressing_mode ==
+          InstructionStorageAddressingMode::kAbsolute &&
+      ps_precision_plan_.IsRegisterRelaxed(instr.result.storage_index) &&
+      result_vector != spv::NoResult) {
+    SpirvBuilder::ScopedRelaxedPrecision fetch_res_relaxed(*builder_, true);
+    builder_->MaybeDecorateRelaxed(result_vector,
+                                   builder_->getTypeId(result_vector));
+  }
   StoreResult(instr.result, result_vector);
 }
 

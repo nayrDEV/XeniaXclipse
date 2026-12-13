@@ -21,6 +21,7 @@
 #include "xenia/base/platform.h"
 #include "xenia/gpu/shader_translator.h"
 #include "xenia/gpu/spirv_builder.h"
+#include "xenia/gpu/spirv_precision_analysis.h"
 #include "xenia/gpu/structured_jumps.h"
 #include "xenia/gpu/xenos.h"
 
@@ -39,6 +40,12 @@ class SpirvShaderTranslator : public ShaderTranslator {
  public:
   // Invocations per workgroup of the kMemExportCompute shader.
   static constexpr uint32_t kMemExportComputeGroupSize = 64;
+
+  // Effective selective FP16 (RelaxedPrecision) mode for pixel shaders
+  // (cvars::spirv_ps_relaxed_precision, overridable via Android prop
+  // debug.xendroid.ps_relaxed_precision). 0 = off, 1 = safe ALU + regs,
+  // 2 = mode 1 + safe texture sample outputs & color exports.
+  static int32_t GetEffectivePsRelaxedPrecisionMode();
 
   union Modification {
     // If anything in this structure is changed in a way not compatible with
@@ -1250,6 +1257,11 @@ class SpirvShaderTranslator : public ShaderTranslator {
   // (MathRelaxation bits from spirv_ps_relaxed_math, spirv_ps_math_experiment
   // and spirv_vs_math_experiment), set in StartTranslation.
   uint32_t math_relaxations_ = 0;
+
+  // Selective pixel shader FP16 (RelaxedPrecision) plan computed once per
+  // pixel shader in StartTranslation.
+  int32_t ps_relaxed_precision_mode_ = 0;
+  ps_precision::PixelShaderPrecisionPlan ps_precision_plan_;
 
   // spirv_texture_sign_specialization: the slots of the fetch constants of
   // the shader being translated, and the specialization constant of the

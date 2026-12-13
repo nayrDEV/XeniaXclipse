@@ -33,6 +33,25 @@ class SpirvBuilder : public spv::Builder {
   void SetAllowContraction(bool allow) { allow_contraction_ = allow; }
   bool AllowsContraction() const { return allow_contraction_; }
 
+  // When true, float-typed ALU/builtin/select helpers decorate emitted result
+  // IDs with spv::DecorationRelaxedPrecision (SPIR-V 1.0 core mediump/FP16).
+  void SetRelaxedPrecision(bool enabled) { relaxed_precision_ = enabled; }
+  bool IsRelaxedPrecision() const { return relaxed_precision_; }
+  void MaybeDecorateRelaxed(spv::Id id, spv::Id type_id);
+
+  class ScopedRelaxedPrecision {
+   public:
+    ScopedRelaxedPrecision(SpirvBuilder& builder, bool enabled)
+        : builder_(builder), prev_(builder.IsRelaxedPrecision()) {
+      builder_.SetRelaxedPrecision(enabled);
+    }
+    ~ScopedRelaxedPrecision() { builder_.SetRelaxedPrecision(prev_); }
+
+   private:
+    SpirvBuilder& builder_;
+    bool prev_;
+  };
+
   // When true (or when targeting SPIR-V < 1.4), scalar boolean conditions in
   // vector OpSelect instructions are smeared via OpCompositeConstruct to bvecN.
   // Works around Mali Valhall (< r47) compiler crashes on scalar-bool vector
@@ -215,6 +234,7 @@ class SpirvBuilder : public spv::Builder {
 
  private:
   bool allow_contraction_ = false;
+  bool relaxed_precision_ = false;
   bool rewrite_scalar_vector_select_ = false;
 };
 

@@ -520,8 +520,9 @@ bool VulkanPipelineCache::Initialize() {
     fragment_wave32_ = cvars::vulkan_fragment_wave32 && frag_wave32_supported;
     XELOGI(
         "VulkanPipelineCache: fragment shader Wave32 = {} (requested={}, "
-        "stage_supported={})",
-        fragment_wave32_, cvars::vulkan_fragment_wave32, frag_wave32_supported);
+        "stage_supported={}), ps_relaxed_precision = {}",
+        fragment_wave32_, cvars::vulkan_fragment_wave32, frag_wave32_supported,
+        SpirvShaderTranslator::GetEffectivePsRelaxedPrecisionMode());
   }
 
   if (!guest_shader_cache_.Initialize()) {
@@ -4680,6 +4681,11 @@ void VulkanPipelineCache::InitializeShaderStorage(
   }
   if (fragment_wave32_) {
     vk_pipeline_cache_name += ".fw32";
+  }
+  const int32_t ps_fp16_mode =
+      SpirvShaderTranslator::GetEffectivePsRelaxedPrecisionMode();
+  if (ps_fp16_mode > 0) {
+    vk_pipeline_cache_name += fmt::format(".psfp16_{}", ps_fp16_mode);
   }
   vk_pipeline_cache_path_ =
       shader_storage_local_root / (vk_pipeline_cache_name + ".vk.bin");

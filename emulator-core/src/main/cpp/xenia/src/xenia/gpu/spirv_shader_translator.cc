@@ -13,8 +13,13 @@
 #include <mutex>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <set>
 #include <utility>
+
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
 
 #include "third_party/fmt/include/fmt/format.h"
 #include "third_party/glslang/SPIRV/GLSL.std.450.h"
@@ -110,6 +115,17 @@ DEFINE_int32(
     "GPU time in the Forza Horizon main pass on Adreno 825 with no visible "
     "difference. The same bits as spirv_ps_math_experiment, without its "
     "texture sign bit (4).",
+    "GPU");
+
+DEFINE_int32(
+    spirv_ps_relaxed_precision, 0,
+    "Selective SPIR-V RelaxedPrecision (FP16) in pixel shaders for pure "
+    "color/lighting math while keeping UVs, vPos, depth, kills, and "
+    "comparisons in strict FP32 via backward dataflow analysis. "
+    "0 = off (default), 1 = safe color/lighting ALU + non-tainted SSA "
+    "registers, 2 = mode 1 + non-tainted texture sample outputs & color "
+    "exports. Read at translation time (startup prop: "
+    "debug.xendroid.ps_relaxed_precision).",
     "GPU");
 
 DEFINE_int32(
@@ -635,6 +651,25 @@ void SpirvShaderTranslator::Reset() {
 
   mul_taint_.clear();
   current_alu_mul_taint_ = 0x03;
+
+  ps_relaxed_precision_mode_ = 0;
+  ps_precision_plan_.Reset();
+}
+
+int32_t SpirvShaderTranslator::GetEffectivePsRelaxedPrecisionMode() {
+  int32_t mode = cvars::spirv_ps_relaxed_precision;
+#if defined(__ANDROID__)
+  char prop[PROP_VALUE_MAX] = {};
+  if (__system_property_get("debug.xendroid.ps_relaxed_precision", prop) > 0 &&
+      prop[0] != '\0') {
+    char* end = nullptr;
+    long parsed = std::strtol(prop, &end, 10);
+    if (end && *end == '\0' && parsed >= 0 && parsed <= 2) {
+      mode = static_cast<int32_t>(parsed);
+    }
+  }
+#endif
+  return (mode >= 0 && mode <= 2) ? mode : 0;
 }
 
 uint32_t SpirvShaderTranslator::GetModificationRegisterCount() const {
@@ -666,6 +701,14 @@ void SpirvShaderTranslator::StartTranslation() {
   if (!is_depth_only_fragment_shader_ && cvars::spirv_nonfinite_safe_fmul &&
       !(math_relaxations_ & kMathRelaxationMultiplyZero)) {
     AnalyzeShaderNonFiniteOperands(current_shader(), mul_taint_);
+  }
+  ps_relaxed_precision_mode_ =
+      (is_pixel_shader() && !is_depth_only_fragment_shader_)
+          ? GetEffectivePsRelaxedPrecisionMode()
+          : 0;
+  if (ps_relaxed_precision_mode_ > 0) {
+    AnalyzePixelShaderPrecision(current_shader(), GetPsParamGenInterpolator(),
+                                ps_precision_plan_);
   }
   use_shared_memory_bda_ =
       !is_depth_only_fragment_shader_ && features_.buffer_device_address &&
@@ -1160,8 +1203,11 @@ void SpirvShaderTranslator::StartTranslation() {
         spv::NoPrecision, spv::StorageClassFunction, type_int4_,
         "xe_var_loop_address", const_int4_0_);
     var_main_previous_scalar_ = builder_->createVariable(
-        spv::NoPrecision, spv::StorageClassFunction, type_float_,
-        "xe_var_previous_scalar", const_float_0_);
+        ps_precision_plan_.IsPreviousScalarRelaxed()
+            ? spv::Decoration::RelaxedPrecision
+            : spv::NoPrecision,
+        spv::StorageClassFunction, type_float_, "xe_var_previous_scalar",
+        const_float_0_);
     var_main_vfetch_address_ = builder_->createVariable(
         spv::NoPrecision, spv::StorageClassFunction, type_int_,
         "xe_var_vfetch_address", const_int_0_);
@@ -1185,7 +1231,10 @@ void SpirvShaderTranslator::StartTranslation() {
       if (register_ssa_enabled_) {
         for (uint32_t i = 0; i < register_count(); ++i) {
           var_main_register_vars_[i] = builder_->createVariable(
-              spv::NoPrecision, spv::StorageClassFunction, type_float4_,
+              ps_precision_plan_.IsRegisterRelaxed(i)
+                  ? spv::Decoration::RelaxedPrecision
+                  : spv::NoPrecision,
+              spv::StorageClassFunction, type_float4_,
               fmt::format("xe_var_r{}", i).c_str(), const_float4_0_);
         }
       } else {
@@ -4384,7 +4433,10 @@ void SpirvShaderTranslator::StartFragmentShaderInMain() {
       color_targets_remaining &= ~(UINT32_C(1) << color_target_index);
       output_or_var_fragment_data_[color_target_index] =
           builder_->createVariable(
-              spv::NoPrecision, spv::StorageClassFunction, type_float4_,
+              (ps_relaxed_precision_mode_ >= 2 && ps_precision_plan_.eligible)
+                  ? spv::Decoration::RelaxedPrecision
+                  : spv::NoPrecision,
+              spv::StorageClassFunction, type_float4_,
               kFragmentDataVariableNames[color_target_index], const_float4_0_);
     }
     // Color write tracking for both FSI and FBO paths.
@@ -5346,8 +5398,11 @@ spv::Id SpirvShaderTranslator::LoadRegisterVariable(uint32_t reg_index) {
   if (ssa_reg_values_[reg_index] != spv::NoResult) {
     return ssa_reg_values_[reg_index];
   }
-  spv::Id loaded =
-      builder_->createLoad(var_main_register_vars_[reg_index], spv::NoPrecision);
+  spv::Id loaded = builder_->createLoad(
+      var_main_register_vars_[reg_index],
+      ps_precision_plan_.IsRegisterRelaxed(reg_index)
+          ? spv::Decoration::RelaxedPrecision
+          : spv::NoPrecision);
   ssa_reg_values_[reg_index] = loaded;
   return loaded;
 }
@@ -5440,7 +5495,12 @@ spv::Id SpirvShaderTranslator::LoadOperandStorage(
       assert_unhandled_case(operand.storage_source);
   }
   assert_true(vec4_pointer != spv::NoResult);
-  return builder_->createLoad(vec4_pointer, spv::NoPrecision);
+  const spv::Decoration load_precision =
+      (operand.storage_source == InstructionStorageSource::kConstantFloat &&
+       builder_->IsRelaxedPrecision())
+          ? spv::Decoration::RelaxedPrecision
+          : spv::NoPrecision;
+  return builder_->createLoad(vec4_pointer, load_precision);
 }
 
 spv::Id SpirvShaderTranslator::ApplyOperandModifiers(
@@ -5657,6 +5717,14 @@ void SpirvShaderTranslator::StoreResult(const InstructionResult& result,
 
   if (result.is_clamped && non_constant_components) {
     // Apply the saturation modifier to the result.
+    const bool clamp_relaxed =
+        (result.storage_target == InstructionStorageTarget::kColor &&
+         ps_precision_plan_.eligible) ||
+        (result.storage_target == InstructionStorageTarget::kRegister &&
+         result.storage_addressing_mode ==
+             InstructionStorageAddressingMode::kAbsolute &&
+         ps_precision_plan_.IsRegisterRelaxed(result.storage_index));
+    SpirvBuilder::ScopedRelaxedPrecision clamp_guard(*builder_, clamp_relaxed);
     value = builder_->createTriBuiltinCall(
         type_float_vectors_[value_num_components - 1], ext_inst_glsl_std_450_,
         GLSLstd450NClamp, value,

@@ -65,7 +65,7 @@ object Presets {
                 "postprocess_antialiasing" to "",
                 "radv_pbb" to -1,
                 "radv_dcc" to 1,
-                "radv_nggc" to 1,
+                "radv_nggc" to -1,
             ),
         ),
         ConfigPreset(
