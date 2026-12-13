@@ -216,3 +216,108 @@ Todas as medições abaixo foram feitas com o **mesmo `xenia-canary.config.toml`
 | **Portal: Still Alive** (`58410960`, GOD) | Câmara 00 (1ª pessoa) | **29,9 cravados** | 72–76% | 648–750 MHz | 51–56 °C | `20261213_082604_final_portal_god_720p_clean` |
 | **NFS Most Wanted** (`454107D9`) | Quick Race (na pista) | **31,10** | 80,8% | 1118 MHz | 65–73 °C | `20261213_082829_final_nfs_mw_720p_clean` |
 | **Gears of War 1** (`4D5307D5`) | Act 1 (salão iluminado) | **30,0 cravados** | 90,3% | 1300/1300 MHz | 70–74 °C | `20261213_085113_final_gow1_720p_clean` |
+
+---
+
+## 2026-12-13 — The Sims 3 (`454108E2`): BC3 direto na imagem + quirks validados
+
+### Contexto
+
+O gargalo estrutural da vizinhança era o caminho de upload de `k_DXT4_5`
+(BC2/BC3/BC5, 128 bits por bloco): `IsLoadToImageCandidate` só aceitava
+formatos não comprimidos, então cada reload fazia
+`AcquireScratchGpuBuffer` → `SubmitBarriers(true)` (fechando o pass
+`640×720`) → dispatch → barreira → `vkCmdCopyBufferToImage`. Na vizinhança
+isso aparecia como **37,5–66,6 barreiras de textura/fr** e **51,5–83,8
+reaberturas do mesmo framebuffer/fr**.
+
+### Mudança implementada
+
+- Novo shader `texture_load_128bpb_image.cs.slang` (variante image do
+  `texture_load_128bpb.xesli`): uma thread carrega 2 blocos de 16 B e faz
+  `imageStore` de um `uint4` por bloco.
+- `vulkan_texture_cache.cc`: BC2/BC3/BC5 agora usam
+  `VK_FORMAT_R32G32B32A32_UINT` como alias de storage e a imagem é criada com
+  `VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT`; o view de blocos tem
+  1 texel por bloco 4×4. O pipeline image do `kLoadShaderIndex128bpb` é
+  registrado em `load_shader_code_image`.
+- O caminho cobre base e mips (`load_levels_to_image`) e cai para o upload
+  por buffer se o driver recusar o alias (com log e sem perder a textura).
+
+### Verificação objetiva
+
+- `xe.log` do build novo: **nenhum `VkMiscTime: texcopy k_DXT4_5`**; o
+  `texload` vai direto para a imagem. No build antigo cada `texload k_DXT4_5`
+  era seguido de `texcopy k_DXT4_5`.
+- Menu principal e mapa da nova partida (`SBench`, Moonlight Bay) renderizam
+  100% limpos, sem textura preta/borrada; CAS com o Sim de calça vermelha e o
+  reflexo do espelho limpos. A corrupção intermitente de pernas em DXT
+  (blocos vermelho/preto) observada no build antigo não reapareceu no build
+  novo em 3 entradas de CAS.
+- Nenhum `falling back to a plain texture` / `Failed to create the ...
+  storing into the image` no log.
+
+### Medições do build novo (breakdown ligado, RADV v1.9.5)
+
+| Cena | FPS | GPU | Clock | Temp | passes | resolves | texload |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Menu principal 3D | 30,0 (cap) | 31–45% | 450 MHz | 49–51 °C | — | — | — |
+| Mapa da nova partida (60 Hz) | **60,0** | 59–68% | 450 MHz | 51–53 °C | 1 pass `1280×720` 2,87 ms (62 draws) | 1,57 ms | 0,45 ms (k_8_8_8_8) |
+| CAS (30 FPS cap) | 30,0 | 68–99% | 1152 MHz | 60–66 °C | 11,7 ms somados | ~8,0 ms | 0,45 ms |
+
+#### Tabela de custo do CAS (f:19725–19815, 30 FPS cap)
+
+| Pass/resolve/misc | ms/fr | Dificuldade (0–10) |
+|---|---:|---:|
+| pass `1040×512` (8 passes, 13 draws) | 3,92 | 4 |
+| pass `1280×720` (8,1 passes, 57 draws) | 3,33 | 3 |
+| pass `640×720` (2,1 passes, 32 draws) | 2,70 | 2 |
+| resolve color `1024×512` | 2,70 | 3 |
+| resolve color `1280×720` | 2,10 | 2 |
+| resolve color `640×360` | 0,96 | 2 |
+| resolve depth `1024×1024` | 0,97 | 2 |
+| resolve color `640×720 2x` | 0,72 | 1 |
+| resolve depth `640×720 2x` | 0,82 | 1 |
+| resolve color+clear `640×720 2x` | 0,69 | 1 |
+| pass `640×368` (6 passes) | 1,13 | 1 |
+| pass `320×192` | 0,24 | 0 |
+| pass `640×1440` | 0,33 | 0 |
+| xfer `1040×1024` + `1280×720` | 0,50 + 0,66 | 1 |
+| texload `k_8_8_8_8 2^20tx` | 0,45 | 1 |
+
+O CAS é limitado pelo cap de 30 FPS e por `wait_reg_mem` (27 ms/fr de espera
+do guest), não por GPU: a soma GPU é ~20 ms. Não é o alvo da otimização.
+
+#### Baseline live medido na sessão anterior (para comparação)
+
+| Cena | passes | resolves | texload/setup | total GPU | dificuldade |
+|---|---:|---:|---:|---:|---:|
+| Casa parada | 13,85 ms | 8,76 ms | 0,68 ms | 23,3 ms/fr | 6 |
+| Quintal/frente | 17,87 ms | 9,13 ms | 0,83 ms | 27,8 ms/fr | 7 |
+| Vizinhança zoom-out | 22,50 ms | 11,23 ms | 1,60 ms | 35,3 ms/fr + 15–25 ms gaps | 9 |
+
+O ganho do caminho BC3 está nas **barreiras/reaberturas** da vizinhança, que
+não são capturadas pelo custo de `texcopy` (0,01–0,05 ms/fr): era o
+`SubmitBarriers(true)` que picotava o pass. A medição live da casa/vizinhança
+com este build ficou pendente porque o save `SXclipse` carrega em **Edit
+Town** com a família no household bin (não em live mode); os números acima
+são o baseline real e o alvo a revalidar quando o save live estiver
+disponível. O mapa/CAS do build novo já confirmam o caminho BC3 sem cópia.
+
+### Quirks promovidos para `454108E2` (Layer 3, `IsMesaRadvDriver`)
+
+Medidos no sweep ao vivo da sessão anterior, visualmente idênticos:
+
+- `vulkan_direct_host_resolve_texture_only=true` — depth `1024×1024 kD24S8`
+  1,22 → 0,83 ms/fr (**-32%**).
+- `vulkan_direct_host_resolve_color_texture_only=true` — color resolves
+  10,1–10,9 → 7,5–8,0 ms/fr (**-2,5 a -3,0 ms/fr**); `1280×720 8888`
+  3,98 → 2,82 ms e `640×360 8888` 2,10 → 1,46 ms.
+- `vulkan_shading_rate=1` — VRS 2×1, frames do sweep idênticos.
+
+Não promovidos por falta de medição no Sims 3 (ficam fora do perfil):
+`submit_on_primary_buffer_end`, `vulkan_msaa_single_sample_storage`,
+`spirv_ps_relaxed_math=9`, `spirv_ps_relaxed_precision=2`,
+`alu_round_toward_zero=false`. As armadilhas conhecidas da Xclipse 530
+continuam proibidas (`vulkan_in_pass_resolve`, `merge_tiling_bands`,
+`vulkan_resolve_compute_64x1`, `vulkan_resolve_wave32`, `radv_nggc=1`).

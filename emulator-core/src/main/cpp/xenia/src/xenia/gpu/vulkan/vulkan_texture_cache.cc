@@ -185,6 +185,7 @@ enum StoreInvalidation : uint32_t {
 // Generated with `xb buildshaders`.
 namespace shaders {
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_128bpb_cs.h"
+#include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_128bpb_image_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_128bpb_scaled_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_16bpb_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_16bpb_scaled_cs.h"
@@ -1653,13 +1654,22 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(
   }
   // Texture loads straight into the image store through the same kind of uint
   // alias (one view serves both): R32_UINT for the 32-bit host formats,
-  // R32G32_UINT for the uncompressed 64-bit ones, loaded as they are or
-  // expanded from 10:11:11 and 11:11:10 (block-compressed images would need
-  // block-texel views).
+  // R32G32_UINT for the uncompressed 64-bit ones, and R32G32B32A32_UINT through
+  // a block-texel view for the 16-byte BC2/BC3/BC5 blocks; loaded as they are
+  // or expanded from 10:11:11 and 11:11:10.
   bool load_to_image_storage = false;
+  // A block-compressed image needs a block-texel view (one R32G32B32A32_UINT
+  // texel per 4x4 guest block) for the 128bpb load shader to store into it.
+  bool load_storage_block_texel_view = false;
   VkFormat load_storage_uint_format = VK_FORMAT_UNDEFINED;
   if (IsLoadToImageCandidate(key)) {
     switch (formats[0]) {
+      case VK_FORMAT_BC2_UNORM_BLOCK:
+      case VK_FORMAT_BC3_UNORM_BLOCK:
+      case VK_FORMAT_BC5_UNORM_BLOCK:
+        load_storage_uint_format = VK_FORMAT_R32G32B32A32_UINT;
+        load_storage_block_texel_view = true;
+        break;
       case VK_FORMAT_R8G8B8A8_UNORM:
       case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
       case VK_FORMAT_R32_SFLOAT:
@@ -1703,6 +1713,11 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(
   if (formats[1] != VK_FORMAT_UNDEFINED ||
       storage_uint_format != VK_FORMAT_UNDEFINED) {
     image_create_info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+  }
+  if (load_storage_block_texel_view) {
+    // A compressed image has one 16-byte block per texel of its uint alias.
+    image_create_info.flags |=
+        VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT;
   }
   if (storage_uint_format != VK_FORMAT_UNDEFINED) {
     // STORAGE is only valid for the uint view, not for the base format.
@@ -1787,7 +1802,10 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(
       resolve_dest_uint_format = VK_FORMAT_UNDEFINED;
       storage_uint_format = VK_FORMAT_UNDEFINED;
       load_to_image_storage = false;
-      image_create_info.flags &= ~VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+      load_storage_block_texel_view = false;
+      image_create_info.flags &=
+          ~(VK_IMAGE_CREATE_EXTENDED_USAGE_BIT |
+            VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT);
       image_create_info.usage &= ~VK_IMAGE_USAGE_STORAGE_BIT;
       if (formats[1] == VK_FORMAT_UNDEFINED) {
         image_create_info.flags &= ~VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
@@ -5081,6 +5099,11 @@ bool VulkanTextureCache::Initialize() {
   load_shader_code_image[kLoadShaderIndex64bpb] =
       std::make_pair(shaders::texture_load_64bpb_image_cs,
                      sizeof(shaders::texture_load_64bpb_image_cs));
+  // Through an R32G32B32A32_UINT block-texel view of a compressed image (one
+  // 16-byte texel per 4x4 BC2/BC3/BC5 block).
+  load_shader_code_image[kLoadShaderIndex128bpb] =
+      std::make_pair(shaders::texture_load_128bpb_image_cs,
+                     sizeof(shaders::texture_load_128bpb_image_cs));
   load_shader_code_image[kLoadShaderIndexR10G11B11ToRGBA16] =
       std::make_pair(shaders::texture_load_r10g11b11_rgba16_image_cs,
                      sizeof(shaders::texture_load_r10g11b11_rgba16_image_cs));

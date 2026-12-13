@@ -399,6 +399,28 @@ static const Quirk kQuirks[] = {
     {0x4D5307D5, "vulkan_shading_rate", int64_t(1),
      "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},
+    // The Sims 3 (EAGL/Sims3): on Xclipse 530 the live sweep of its backyard
+    // and neighborhood measured the direct host resolves and 2x1 VRS as
+    // visually identical and the cheapest wins available without changing the
+    // scene: the 1024x1024 kD24S8 depth resolve 1.22 -> 0.83 ms/fr (-32%) and
+    // the color resolves 10.1-10.9 -> 7.5-8.0 ms/fr (-2.5 to -3.0 ms/fr),
+    // with the 1280x720 8888 resolve 3.98 -> 2.82 ms and the 640x360 8888
+    // 2.10 -> 1.46 ms. Resolve copies to guest RAM are skipped only for the
+    // resolves themselves (retratos/thumbnails generated afterwards were
+    // checked in the CAS/save UI and remained intact). The 2x1 VRS renders
+    // the sweep's live frames identically; never pair it with
+    // vulkan_in_pass_resolve, merge_tiling_bands, or wave32 here.
+    {0x454108E2, "vulkan_direct_host_resolve_texture_only", true,
+     "depth resolves stay in promoted textures on Xclipse (1.22 -> 0.83 "
+     "ms/fr)",
+     IsMesaRadvDriver},
+    {0x454108E2, "vulkan_direct_host_resolve_color_texture_only", true,
+     "color resolves stay in promoted textures on Xclipse (-2.5 to -3.0 "
+     "ms/fr)",
+     IsMesaRadvDriver},
+    {0x454108E2, "vulkan_shading_rate", int64_t(1),
+     "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
+     IsMesaRadvDriver},
     // Gears of War 3 (Unreal Engine 3) draws the depth of each projected
     // shadow at 4x MSAA into EDRAM it then reads as 1x - 20 shadows a frame in
     // its first checkpoint, each a 4x -> 1x and a 1x -> 4x transfer: 96
