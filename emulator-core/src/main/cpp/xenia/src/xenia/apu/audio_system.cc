@@ -760,6 +760,21 @@ void AudioSystem::WorkerThreadMain() {
           run_callback();
           ++pump_stats.topups;
         }
+      } else if (!cvars::apu_pump_topup) {
+        // Without top-up, a slow guest callback (> kAudioPumpInterval) leaves
+        // next_pump_us in the past and would otherwise fire the next callback
+        // with a 0 ms gap, racing twin XAudio mixer threads (e.g. Portal's
+        // AppChooser_360.dll). Enforce a real post-callback breathing gap.
+        const uint64_t post_now = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+        const uint64_t min_next = post_now + (kAudioPumpInterval / 2);
+        std::lock_guard<std::mutex> clients_lock(clients_mutex_);
+        if (clients_[client_index].in_use &&
+            clients_[client_index].next_pump_us < min_next) {
+          clients_[client_index].next_pump_us = min_next;
+        }
       }
     }
   }

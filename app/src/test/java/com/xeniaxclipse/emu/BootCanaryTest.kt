@@ -38,10 +38,10 @@ class BootCanaryTest {
         assertTrue(BootCanary.shouldRollbackForExitReason(null))
         assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_CRASH))
         assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_CRASH_NATIVE))
-        assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_SIGNALED))
         assertTrue(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_INITIALIZATION_FAILURE))
 
         assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_EXIT_SELF))
+        assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_SIGNALED))
         assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_USER_REQUESTED))
         assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_USER_STOPPED))
         assertFalse(BootCanary.shouldRollbackForExitReason(BootCanary.EXIT_REASON_ANR))

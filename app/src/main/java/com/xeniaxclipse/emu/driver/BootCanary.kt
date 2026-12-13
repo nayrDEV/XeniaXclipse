@@ -58,12 +58,13 @@ class BootCanary(
         /**
          * Returns true only when the previous `:emu` process exit indicates a
          * real crash / native abort / Vulkan init failure (or when no exit
-         * reason is available on older APIs). Closing or force-stopping a
-         * hung guest must NOT silently wipe the user's selected RADV driver.
+         * reason is available on older APIs). Closing, force-stopping, or
+         * SIGKILLing a hung guest must NOT silently wipe the user's selected
+         * RADV driver. (Native driver SIGSEGV/SIGABRT/SIGBUS are reported as
+         * REASON_CRASH_NATIVE on Android 11+, not REASON_SIGNALED.)
          */
         fun shouldRollbackForExitReason(exitReason: Int?): Boolean = when (exitReason) {
             null,
-            EXIT_REASON_SIGNALED,
             EXIT_REASON_CRASH,
             EXIT_REASON_CRASH_NATIVE,
             EXIT_REASON_INITIALIZATION_FAILURE -> true

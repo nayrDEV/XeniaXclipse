@@ -763,7 +763,7 @@ static const Quirk kQuirks[] = {
     // spinlock at lr=8A013E94 before RelaunchTitle under inline lwarx/stwcx.
     // and back-to-back AAudio top-up bursts (Galaxy A55: 1/6 pass with default
     // vs 5/5 pass with a64_native_reserved_ops=false; Source Engine GPU/VGUI
-    // rules live in kSourceEngineProfile below).
+    // rules live in kSourceEngineQuirks / kEngineProfiles below).
     {0x58410960, "a64_native_reserved_ops", false,
      "eliminates intermittent AppChooser_360.dll XAudio spinlock deadlock on "
      "startup/relaunch (lr=8A013E94)"},

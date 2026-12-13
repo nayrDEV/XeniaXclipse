@@ -181,3 +181,37 @@ cenas, não como FPS absoluto).
 
 Estado: config global restaurado de `bench/nfs_config_backup.toml`, jogo
 fechado, props limpas. Aparelho em resfriamento (GPU ~61 °C no fechamento).
+
+---
+
+## 2026-12-13 — Fechamento 720p Nativo + CPU Big/Little + Portal GOD + Placar Final Limpo
+
+Todas as medições abaixo foram feitas com o **mesmo `xenia-canary.config.toml` global limpo** (720p nativo, `render_scale_075x=false`, `readback_resolve="uma"`, `occlusion_query="fast"`, `vulkan_shading_rate=0`, `breakdown=false`, sem `.config.toml` por jogo, RADV v1.9.5), validando os perfis automáticos em `game_quirks.cc`:
+
+### Principais entregas promovidas
+
+1. **Banda EDRAM + FP16 (`d248d55d6`, `dcf2488f3`):**
+   - `vulkan_direct_host_resolve_format_alias` (bit-exato via `SOURCE_PACK_FORMAT_OVERRIDE`): `-2,67 ms/fr`.
+   - `vulkan_direct_host_resolve_depth_owned_rects`: `-1,16 ms/fr`.
+   - `vulkan_direct_host_resolve_color_texture_only` (GOW1): `-1,43 ms/fr`.
+   - `spirv_ps_relaxed_precision=2` (FP16 dataflow-guarded em PS): passe `1280×512` `-5,2%`, `gpu_busy` `100% → 94,5% @ 1300 MHz`.
+   - Wave32 (`VK_EXT_subgroup_size_control`) e `RADV_PERFTEST=nggc` medidos em A/B e mantidos OFF (neutro/regressão na Xclipse 530).
+2. **Defaults globais RADV + Correção R2SS no NFS MW (`417afe07c`):**
+   - `kHostExactDefaults[]` em `game_quirks.cc` ativa 9 otimizações matematicamente exatas em todos os títulos sob Mesa RADV.
+   - R2SS (`VK_EXT_multisampled_render_to_single_sampled`) é emulado por software por render pass na RDNA2 IMR (`+127 ms` CPU / `+51 ms` GPU no NFS MW); substituído por `vulkan_msaa_single_sample_storage=true` + `vulkan_direct_host_resolve_texture_only=true` + `spirv_ps_relaxed_precision=2` (`6–8 → 48,6–51,3 FPS` na garagem; `31,10 FPS` na pista).
+3. **CPU Big/Little + SHM Hoisting (`bbff232d5`):**
+   - `ShouldPinGuestCpuToBigCores`: `Guest CPU 0..5` nos 4 Cortex-A78 (`cpu4..7`), `Guest I/O` nos Cortex-A55 (`cpu0..3`).
+   - `shm_hoist_unused_in_submission=true`: quebras de render pass por `shared_memory` caíram `125,6 → 44,5 / frame` (`-64,6%`) no NFS MW.
+4. **Portal: Still Alive (`58410960`) + Perfil Source Engine (`77558bec9` + `audio_system.cc`):**
+   - Startup GOD estabilizado (`8/8` limpos vs `1/6` antes) com `a64_native_reserved_ops=false`, `apu_pump_topup=false`, `apu_adaptive_queue=false` + folga pós-callback de `2,67 ms` em `audio_system.cc`.
+   - `kEngineProfiles[]` (`Source Engine`) corrige o 3D preto e texto corrompido (`"PFPPPIPPP"`) para Portal, Orange Box, L4D, L4D2 e Portal 2.
+   - Breakdown GPU (`bench/20261213_083103_portal_god_gpu_breakdown/`): Menu 3D (`f:1388..1616`) `passes 16,92 + resolves 5,54 + texload 0,99 ≈ 23,45 ms @ 750 MHz`; Câmara 00 (`f:2937..3448`) `passes 16,48 + resolves 5,66 + texload 1,16 ≈ 23,30 ms @ 720 MHz` (`~12,9 ms` projetados @ 1300 MHz — GPU sobra folgada e o DVFS reduz o clock pela metade).
+   - `vulkan_direct_host_resolve_gamma_alias=true` zerou `NOT DIRECT` (`1,97 → 0,00 ms/fr`) mas regrediu boot do GOD (`0/2` travou em `f:0000451`); descartado.
+
+### Placar final limpo (720p nativo, sem breakdown, RADV v1.9.5)
+
+| Jogo | Cena in-game | FPS | GPU % | Clock médio | Temp | Pasta `bench/` |
+|---|---|---:|---:|---:|---:|---|
+| **Portal: Still Alive** (`58410960`, GOD) | Câmara 00 (1ª pessoa) | **29,9 cravados** | 72–76% | 648–750 MHz | 51–56 °C | `20261213_082604_final_portal_god_720p_clean` |
+| **NFS Most Wanted** (`454107D9`) | Quick Race (na pista) | **31,10** | 80,8% | 1118 MHz | 65–73 °C | `20261213_082829_final_nfs_mw_720p_clean` |
+| **Gears of War 1** (`4D5307D5`) | Act 1 (salão iluminado) | **30,0 cravados** | 90,3% | 1300/1300 MHz | 70–74 °C | `20261213_085113_final_gow1_720p_clean` |
