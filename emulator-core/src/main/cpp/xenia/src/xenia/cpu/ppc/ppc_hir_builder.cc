@@ -24,6 +24,7 @@
 #include "xenia/cpu/cpu_flags.h"
 #include "xenia/cpu/hir/label.h"
 #include "xenia/cpu/ppc/ppc_context.h"
+#include "xenia/cpu/ppc/ppc_context_barrier_policy.h"
 #include "xenia/cpu/ppc/ppc_decode_data.h"
 #include "xenia/cpu/ppc/ppc_frontend.h"
 #include "xenia/cpu/ppc/ppc_opcode_info.h"
@@ -54,6 +55,19 @@ DEFINE_uint32(
     "CPU");
 UPDATE_from_uint32(inline_leaf_max_instructions, 2026, 10, 5, 12, 16);
 
+DEFINE_bool(
+    a64_omit_branch_context_barrier, true,
+    "Omit the pre-branch OPCODE_CONTEXT_BARRIER on PPC bcx/bx/bclrx/bcctrx "
+    "instructions when not debugging or forced to keep all context stores. "
+    "System/sync opcodes (mfmsr/mtmsr/mtmsrd/sc) still emit barriers, and "
+    "external calls/returns remain OPCODE_FLAG_VOLATILE. Enables CR "
+    "load-forwarding into conditional branches (compare-branch fusion), "
+    "cross-block DSE across branches, DelayCountdownCollapsePass, and "
+    "LoopContextPromotionPass.",
+    "CPU");
+
+DECLARE_bool(debug);
+DECLARE_bool(store_all_context_values);
 DECLARE_bool(ppc_hle_memory_ops);
 DECLARE_uint32(ppc_hle_memory_min_bytes);
 
@@ -244,9 +258,14 @@ bool PPCHIRBuilder::Emit(GuestFunction* function, uint32_t flags,
     ++opcode_translation_counts[static_cast<int>(opcode)];
 
     // Synchronize the PPC context as required.
-    // This will ensure all registers are saved to the PPC context before this
-    // instruction executes.
-    if (opcode_info.type == PPCOpcodeType::kSync) {
+    // Architectural sync/system ops always emit a barrier; branch opcodes only
+    // need it when debugging or retaining every context store.
+    const bool keep_stores =
+        (attributes() & FUNCTION_ATTRIB_KEEP_CONTEXT_STORES) != 0;
+    if (ShouldEmitContextBarrierBeforeOpcode(
+            opcode, opcode_info.type == PPCOpcodeType::kSync,
+            cvars::a64_omit_branch_context_barrier, cvars::debug,
+            cvars::store_all_context_values, keep_stores)) {
       ContextBarrier();
     }
 

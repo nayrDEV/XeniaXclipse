@@ -542,11 +542,15 @@ bool DelayCountdownCollapsePass::TryCollapseDelayCountdown(HIRBuilder* builder,
         sv->type != INT32_TYPE && sv->type != INT64_TYPE) {
       return reject("counter-derived store of a non-integer type");
     }
-    // The forced fixup lands after the whole body; a LATER body store into an
-    // overlapping context range would be re-clobbered by it, inverting their
-    // original order.
+    // The forced fixup lands after the whole body; a LATER invariant body store
+    // into an overlapping context range would be re-clobbered by it, inverting
+    // their original order. A later counter-derived store is also validated and
+    // emitted in forward order in forced_ctx (or rejects the collapse if not
+    // computable), so it preserves the final iteration's exact store order; if
+    // it fully covers `cs`, `cs`'s fixup is redundant and can be skipped.
     const uint64_t cs_off = cs->src1.offset;
     const uint32_t cs_size = uint32_t(GetTypeSize(sv->type));
+    bool fully_overwritten_by_later_counter_store = false;
     for (Instr* later = cs->next; later != loop_branch; later = later->next) {
       if (later->IsFake() || later->opcode != &OPCODE_STORE_CONTEXT_info) {
         continue;
@@ -554,10 +558,17 @@ bool DelayCountdownCollapsePass::TryCollapseDelayCountdown(HIRBuilder* builder,
       const uint64_t lo = later->src1.offset;
       const uint32_t ls = uint32_t(GetTypeSize(later->src2.value->type));
       if (cs_off < lo + ls && lo < cs_off + cs_size) {
-        return reject("counter-derived store overlaps a later context store");
+        if (!ConeTouchesCounter(later->src2.value, counter_loads, 0)) {
+          return reject("counter-derived store overlaps a later context store");
+        }
+        if (lo <= cs_off && cs_off + cs_size <= lo + ls) {
+          fully_overwritten_by_later_counter_store = true;
+        }
       }
     }
-    forced_ctx.emplace_back(cs, final_value);
+    if (!fully_overwritten_by_later_counter_store) {
+      forced_ctx.emplace_back(cs, final_value);
+    }
   }
 
   // --- All checks passed: collapse. ---

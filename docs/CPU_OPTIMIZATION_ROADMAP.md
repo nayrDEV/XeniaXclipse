@@ -28,7 +28,34 @@
    - **Medições reais no Galaxy A55 (`0` vs `1`):**
      - **The Sims 3 (14.000 funções PowerPC):** `gpr_vol` (`x5–x13`) **`75,5% → 98,3%`** (`gpr_callee` `-93,0%`: `535.787 → 37.330`); `gpr_spills` **`1.356 → 177` (`-87,0%`)**; `gpr_remat` **`2.193 → 410` (`-81,3%`)**; spills+remats totais **`3.549 → 587` (`-83,5%`)**.
      - **Gears of War 1 (12.000 funções PowerPC, Ato 1 cela 3D):** `gpr_vol` **`70,7% → 97,9%`** (`gpr_callee` `-92,8%`: `427.390 → 30.752`); `gpr_spills` **`263 → 12` (`-95,4%`)**; `gpr_remat` **`951 → 29` (`-97,0%`)**; spills+remats totais **`1.214 → 41` (`-96,6%`)**. Imagem 100% idêntica (`30,00 FPS` cravados, `Guest CPU 3` `81,8%` vs `81,9%` @ `2016 MHz`).
-   - **Conclusão de engenharia:** intra-block GPR spills representavam apenas `~0,08–0,16%` das alocações totais, e `LoopContextPromotionPass` promoveu `< 500` loops em 12–18 mil funções (pelo teto de `≤ 4` blocos sem calls). Os próximos ganhos grandes de FPS em CPU virão de **profiling com `simpleperf` + `hle_census`**, **promoção de contexto cross-block / loops > 4 blocos + `defer_stores_across_memory`**, **redução de `Stackpoints`** e **PIC polimórfico / tail `bctr`**.
+   - **Conclusão de engenharia:** intra-block GPR spills representavam apenas `~0,08–0,16%` das alocações totais.
+5. **Mordida 2 — LSE atomics no HLE sync inline, `a64_perf_map=false` em Release e `<profileable>` (commit `3ecca50c5`):**
+   - `a64_emitter.cc` (`TryEmitInlineHleSync`): usa instruções ARMv8.1 LSE (`casal` / `ldaddal` preservando semântica Acquire-Release) em `RtlEnterCriticalSection`, `RtlTryEnterCriticalSection`, `RtlLeaveCriticalSection`, `KeAcquireSpinLockAtRaisedIrql` e `KfAcquireSpinLock` quando `kA64EmitLSE` está ativo (com fallback LL/SC intacto).
+   - `a64_code_cache.cc`: muda default de `a64_perf_map` para `false` (overridable via `debug.xendroid.a64_perf_map=1`) e faz flush em lote a cada 128 funções, eliminando >18.000 syscalls `write()` no boot Release.
+   - `AndroidManifest.xml`: `<profileable android:enabled="true" android:shell="true" />` desbloqueou `simpleperf stat` e `simpleperf record` (PMU de hardware + símbolos `libe.so` e JIT `perf-<pid>.map`) em APKs Release `-O3` sem root nem perda de saves.
+6. **Mordida 3 — Remoção de `OPCODE_CONTEXT_BARRIER` redundante antes de branches PPC (`a64_omit_branch_context_barrier`, default `true`) + fix de overlap em `DelayCountdownCollapsePass`:**
+   - **Causa raiz descoberta via `simpleperf` + `fndump`:** `ppc_opcode_table_gen.cc` marca `bcx`/`bx`/`bclrx`/`bcctrx` como `PPCOpcodeType::kSync` (para save-states em `StepToGuestSafePoint`), e `ppc_hir_builder.cc` emitia `ContextBarrier()` antes de **todo** branch em Release. Isso silenciosamente travava **4 passes ao mesmo tempo**:
+     1. `ContextPromotionPass` não fazia forwarding de CR/GPR antes de `bcx`/`bclrx`/`bcctrx` (`ldrb` extra em todo branch condicional);
+     2. `DeadContextStoreEliminationPass` resetava `live = all_tracked` antes de todo branch;
+     3. `LoopContextPromotionPass` desqualificava **literalmente 100%** dos loops PPC (`0` loops promovidos em 12–18 mil funções!);
+     4. `DelayCountdownCollapsePass` rejeitava o loop de espera da GPU do GOW1 (`8222F47C`, `24–35%` de toda a CPU) por causa do `load_context` extra e de dois stores counter-derived sobrepostos em `r11`.
+   - **Implementação:** helper puro `ppc/ppc_context_barrier_policy.h` (mantém `ContextBarrier` em `mfmsr`/`mtmsr`/`mtmsrd`/`sc` e em modos debug/`KEEP_CONTEXT_STORES`; omite apenas em `bcx`/`bx`/`bclrx`/`bcctrx` pois calls/returns já carregam `OPCODE_FLAG_VOLATILE`), fix em `delay_countdown_collapse_pass.cc` para permitir stores counter-derived sobrepostos preservando ordem (rejeitando ainda overlap com stores invariantes), props live `debug.xendroid.a64_omit_branch_barrier` / `a64_loop_promo` / `a64_delay_collapse`, e teste ASan/UBSan `tools/test_a64_branch_barrier.sh` (**ALL PASSED**).
+   - **Medições reais no Galaxy A55 (`simpleperf stat` + `record`, resfriado ≤ 50 °C entre rodadas):**
+     - **Gears of War 1 (Ato 1 cela 3D parada, 30,00 FPS cravados, visual idêntico):**
+       - `A64LoopPromoStats`: **`0 → 3.500+ loops promovidos`** (`cap5=3429` [98,0% com teto 5 graças à Mordida 1!], `cap3=71`, `promoted_gprs=8.053`).
+       - `DelayCollapse`: colapsou `8222F47C` (`sled=8 ctx_fixups=3`), expondo o busy-wait da GPU em `8222F460` (`89,5%` de espera no menu, `35,26%` dos ciclos totais no Ato 1, assinatura XXH3 `997C9AAB10870430`).
+       - `A64RAStats` (12.000 funções): alocações de GPR caíram `1.445.003 → 1.334.297` (**`-7,7%`**).
+       - `fndump` das 4 funções mais quentes: `ldrb` caiu **`-40%` a `-45%`** (`15→9`, `14→8`, `56→34`, `18→11`).
+       - PMU 8s (`A_baseline` → `B_no_barrier` → `C_full_bite3`): IPC **`1,38 → 1,83 → 1,86`**; `L1-icache-load-misses:u` **`110,27M (3,43%) → 108,08M (2,96%) → 104,27M (2,82%)`** (**`-17,8%` na taxa de miss L1i**); `LoopContextPromotionPass` isolado (`B → C`) cortou `L1-dcache-loads:u` em **`-4,4%`** (`8,31B → 7,94B`) e `L1-icache-misses` em **`-3,5%`**.
+     - **NFS Most Wanted 2005 (`454107D9`, 60,00 FPS cravados, visual idêntico):**
+       - `A64LoopPromoStats`: **`0 → 3.500+ loops promovidos`** (`cap5=2675`, `cap3=825`, `promoted_gprs=8.369`).
+       - `A64RAStats` (10.000 funções): alocações de GPR caíram `974.633 → 890.722` (**`-8,6%`**).
+       - PMU 8s: IPC **`2,67 → 2,87`**, taxa de miss L1i **`1,08% → 0,98%` (`-9,3%`)**, `GPU Commands` CPU **`13,6% → 10,8%`**.
+   - **Descobertas acionáveis para Mordidas 4+:**
+     1. **`SpinPark` no GOW1 (`8222F460:997C9AAB10870430`)**: agora que `8222F47C` colapsa em `OPCODE_SPIN_BACKOFF`, ativar `spin_park_guest_functions` + `spin_park_mode=1` no quirk `4D5307D5` (igual ao Forza Horizon) pode cortar ~35% dos ciclos totais de CPU e reduzir drasticamente o calor no SoC.
+     2. **Inchaço ARM64 (`mov wN, wN`, `preferred_reg` bug no RA, `LOAD_OFFSET/STORE_OFFSET` offset=0, `SINGLE_BITS_TO_DOUBLE` NaN fixup)**: `fndump_825EF0E8.txt` tem `316` `mov wN, wN` inúteis e `199×` `fcmp+b.vs+ubfx+bfi`.
+     3. **`DeadContextStoreEliminationPass` vs `kMemory` para CRs**: `kMemory` ainda força `live = all_tracked` em `cr0..cr7`, impedindo a fusão `cmp + b.cc` (`ConsumeFusedCompareBranch`).
+     4. **`[linker]tlsdesc_resolver_dynamic` + `gettid()`** em `PreemptCurrentFiber`: `3–5%` de CPU no NFS MW / `~2%` no GOW1.
 
 ---
 

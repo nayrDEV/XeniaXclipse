@@ -66,6 +66,9 @@ local PROPS = {
   "debug.xendroid.a64_precise_load_clobber",
   "debug.xendroid.a64_ra_stats",
   "debug.xendroid.a64_perf_map",
+  "debug.xendroid.a64_omit_branch_barrier",
+  "debug.xendroid.a64_loop_promo",
+  "debug.xendroid.a64_delay_collapse",
 }
 
 -- Keys of the verified GOW1 performance profile (final_xclipse_v195).

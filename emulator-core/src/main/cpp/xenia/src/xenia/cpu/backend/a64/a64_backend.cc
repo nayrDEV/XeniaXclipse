@@ -75,6 +75,9 @@ DECLARE_bool(a64_tail_branch_no_stackpoint);
 DECLARE_bool(a64_precise_load_clobber);
 DECLARE_bool(a64_log_ra_stats);
 DECLARE_bool(a64_perf_map);
+DECLARE_bool(a64_omit_branch_context_barrier);
+DECLARE_bool(a64_loop_context_promotion);
+DECLARE_bool(collapse_memory_delay_spins);
 
 DECLARE_bool(record_mmio_access_exceptions);
 
@@ -2968,6 +2971,15 @@ bool A64Backend::Initialize(Processor* processor) {
                            cvars::a64_log_ra_stats, "a64_log_ra_stats");
     apply_strict_bool_prop("debug.xendroid.a64_perf_map", cvars::a64_perf_map,
                            "a64_perf_map");
+    apply_strict_bool_prop("debug.xendroid.a64_omit_branch_barrier",
+                           cvars::a64_omit_branch_context_barrier,
+                           "a64_omit_branch_context_barrier");
+    apply_strict_bool_prop("debug.xendroid.a64_loop_promo",
+                           cvars::a64_loop_context_promotion,
+                           "a64_loop_context_promotion");
+    apply_strict_bool_prop("debug.xendroid.a64_delay_collapse",
+                           cvars::collapse_memory_delay_spins,
+                           "collapse_memory_delay_spins");
   }
 #endif
 
