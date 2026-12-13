@@ -13,3 +13,4 @@ build/
 bench/
 emulator-core/src/main/cpp/xenia/src/xenia/gpu/shaders/bytecode/
 emulator-core/src/main/cpp/xenia/src/xenia/ui/shaders/bytecode/
+opencode.json
