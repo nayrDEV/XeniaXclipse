@@ -223,6 +223,13 @@ DEFINE_bool(
     "debug.xendroid.resolve_compute_64x1).",
     "Vulkan");
 DEFINE_bool(
+    vulkan_resolve_wave32, false,
+    "Request Wave32 (32-lane subgroups) instead of Wave64 for compute resolve, "
+    "EDRAM clear, and host depth store pipelines via "
+    "VK_EXT_subgroup_size_control. Read at initialization (startup prop: "
+    "debug.xendroid.resolve_wave32).",
+    "Vulkan");
+DEFINE_bool(
     vulkan_rt_rows_on_demand, true,
     "Allocate Vulkan host render targets with on-demand guest height (floor "
     "128 px, or >=720 px for multisampled merge_tiling_bands) and grow "
@@ -1215,7 +1222,22 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
            "attachments for Mali < r38p1");
   }
 
-  // Load persistent global pipeline cache (shaders/local/render_targets.vk.bin).
+  PollRuntimeDebugProperties();
+  resolve_compute_64x1_ = cvars::vulkan_resolve_compute_64x1;
+  if (resolve_compute_64x1_) {
+    XELOGI("VulkanRenderTargetCache: compute resolve 64x1 workgroups enabled");
+  }
+  resolve_wave32_ =
+      cvars::vulkan_resolve_wave32 &&
+      vulkan_device->CanRequireSubgroupSize(32u, VK_SHADER_STAGE_COMPUTE_BIT);
+  XELOGI(
+      "VulkanRenderTargetCache: compute resolve subgroup size = {} "
+      "(requested_wave32={}, supported={})",
+      ResolveComputeSubgroupSize(), cvars::vulkan_resolve_wave32,
+      vulkan_device->CanRequireSubgroupSize(32u, VK_SHADER_STAGE_COMPUTE_BIT));
+
+  // Load persistent global pipeline cache (isolated for Wave32 resolves so
+  // driver cache entries never mix Wave32 and Wave64 binaries).
   rt_pipeline_cache_ = VK_NULL_HANDLE;
   rt_pipeline_cache_store_.reset();
   rt_pipeline_cache_dirty_ = false;
@@ -1240,12 +1262,15 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
         identity.device_id = device_properties.deviceID;
         std::memcpy(identity.uuid, device_properties.pipelineCacheUUID,
                     pipeline_cache_file::kUuidSize);
+        const char* rt_cache_filename = resolve_wave32_
+                                            ? "render_targets.rw32.vk.bin"
+                                            : "render_targets.vk.bin";
         rt_pipeline_cache_store_ = std::make_unique<pipeline_cache_file::Store>(
-            local_dir / "render_targets.vk.bin", identity);
+            local_dir / rt_cache_filename, identity);
         std::string load_desc;
         initial_data = rt_pipeline_cache_store_->LoadForCreate(load_desc);
         rt_pipeline_cache_last_saved_bytes_ = initial_data.size();
-        XELOGI("VulkanRenderTargetCache: render_targets.vk.bin ({} bytes): {}",
+        XELOGI("VulkanRenderTargetCache: {} ({} bytes): {}", rt_cache_filename,
                initial_data.size(), load_desc);
       }
     }
@@ -1280,11 +1305,6 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
     }
   }
 #endif
-  PollRuntimeDebugProperties();
-  resolve_compute_64x1_ = cvars::vulkan_resolve_compute_64x1;
-  if (resolve_compute_64x1_) {
-    XELOGI("VulkanRenderTargetCache: compute resolve 64x1 workgroups enabled");
-  }
   local_read_attachments_ =
       !(cvars::render_scale_075x && !IsDrawResolutionScaled()) &&
       xendroid::ShouldEnableLocalReadAttachments(
@@ -1871,7 +1891,8 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
               vulkan_device, resolve_copy_native_pipeline_layout_,
               resolve_copy_shader_code.unscaled,
               resolve_copy_shader_code.unscaled_size_bytes,
-              resolve_copy_spec_info, "main", 64, UseRtPipelineCache());
+              resolve_copy_spec_info, "main", ResolveComputeSubgroupSize(),
+              UseRtPipelineCache());
       if (resolve_copy_native_pipeline == VK_NULL_HANDLE) {
         XELOGE(
             "VulkanRenderTargetCache: Failed to create the native resolve "
@@ -1890,15 +1911,15 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
       continue;
     }
     // Resolve copy shaders use 8x8 (or specialized 64x1) = 64 threads per
-    // group. Request wave64 mode on RDNA GPUs to ensure one full wave per
-    // group.
+    // group. Subgroup size defaults to wave64 or wave32 if requested.
     VkPipeline resolve_copy_pipeline = ui::vulkan::util::CreateComputePipeline(
         vulkan_device, resolve_copy_pipeline_layout_,
         draw_resolution_scaled ? resolve_copy_shader_code.scaled
                                : resolve_copy_shader_code.unscaled,
         draw_resolution_scaled ? resolve_copy_shader_code.scaled_size_bytes
                                : resolve_copy_shader_code.unscaled_size_bytes,
-        resolve_copy_spec_info, "main", 64, UseRtPipelineCache());
+        resolve_copy_spec_info, "main", ResolveComputeSubgroupSize(),
+        UseRtPipelineCache());
     if (resolve_copy_pipeline == VK_NULL_HANDLE) {
       XELOGE(
           "VulkanRenderTargetCache: Failed to create the resolve copy "
@@ -2071,8 +2092,8 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
           CreateSourceReadingComputePipeline(
               msaa_single_sample_storage_, vulkan_device,
               host_depth_store_pipeline_layout_, host_depth_store_shader.first,
-              host_depth_store_shader.second, nullptr, "main", 64,
-              UseRtPipelineCache());
+              host_depth_store_shader.second, nullptr, "main",
+              ResolveComputeSubgroupSize(), UseRtPipelineCache());
       if (host_depth_store_pipeline == VK_NULL_HANDLE) {
         XELOGE(
             "VulkanRenderTargetCache: Failed to create the {}-sample host "
@@ -2269,7 +2290,7 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
                                : shaders::resolve_clear_32bpp_cs,
         draw_resolution_scaled ? sizeof(shaders::resolve_clear_32bpp_scaled_cs)
                                : sizeof(shaders::resolve_clear_32bpp_cs),
-        nullptr, "main", 64, UseRtPipelineCache());
+        nullptr, "main", ResolveComputeSubgroupSize(), UseRtPipelineCache());
     if (resolve_fsi_clear_32bpp_pipeline_ == VK_NULL_HANDLE) {
       XELOGE(
           "VulkanRenderTargetCache: Failed to create the 32bpp resolve EDRAM "
@@ -2283,7 +2304,7 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
                                : shaders::resolve_clear_64bpp_cs,
         draw_resolution_scaled ? sizeof(shaders::resolve_clear_64bpp_scaled_cs)
                                : sizeof(shaders::resolve_clear_64bpp_cs),
-        nullptr, "main", 64, UseRtPipelineCache());
+        nullptr, "main", ResolveComputeSubgroupSize(), UseRtPipelineCache());
     if (resolve_fsi_clear_64bpp_pipeline_ == VK_NULL_HANDLE) {
       XELOGE(
           "VulkanRenderTargetCache: Failed to create the 64bpp resolve EDRAM "
@@ -2796,7 +2817,8 @@ VkPipeline VulkanRenderTargetCache::GetDirectHostResolvePipeline(
   pipeline = CreateSourceReadingComputePipeline(
       msaa_single_sample_storage_, command_processor_.GetVulkanDevice(),
       direct_host_resolve_pipeline_layout_color_, shader.code,
-      shader.size_bytes, nullptr, "main", 64, UseRtPipelineCache());
+      shader.size_bytes, nullptr, "main", ResolveComputeSubgroupSize(),
+      UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGW(
         "VulkanRenderTargetCache: Failed to create optional direct host "
@@ -2835,7 +2857,8 @@ VkPipeline VulkanRenderTargetCache::GetDirectHostColorFullResolvePipeline(
   pipeline = CreateSourceReadingComputePipeline(
       msaa_single_sample_storage_, command_processor_.GetVulkanDevice(),
       direct_host_resolve_pipeline_layout_color_, shader.code,
-      shader.size_bytes, nullptr, "main", 64, UseRtPipelineCache());
+      shader.size_bytes, nullptr, "main", ResolveComputeSubgroupSize(),
+      UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGW(
         "VulkanRenderTargetCache: Failed to create optional direct host full "
@@ -2874,7 +2897,7 @@ VkPipeline VulkanRenderTargetCache::GetDirectHostDepthResolvePipeline(
       direct_host_resolve_pipeline_layout_depth_, shader.code,
       shader.size_bytes,
       resolve_compute_64x1_ ? GetResolveCompute64x1SpecializationInfo() : nullptr,
-      "main", 64, UseRtPipelineCache());
+      "main", ResolveComputeSubgroupSize(), UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGW(
         "VulkanRenderTargetCache: Failed to create optional direct host depth "
@@ -2917,7 +2940,7 @@ VkPipeline VulkanRenderTargetCache::GetDirectHostResolveTexturePipeline(
       (is_depth_texture_kind && resolve_compute_64x1_)
           ? GetResolveCompute64x1SpecializationInfo()
           : nullptr,
-      "main", 64, UseRtPipelineCache());
+      "main", ResolveComputeSubgroupSize(), UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGW(
         "VulkanRenderTargetCache: Failed to create optional direct host "
@@ -2951,7 +2974,8 @@ VkPipeline VulkanRenderTargetCache::GetDirectHostColorFull7e3ResolvePipeline(
   pipeline = CreateSourceReadingComputePipeline(
       msaa_single_sample_storage_, command_processor_.GetVulkanDevice(),
       direct_host_resolve_pipeline_layout_color_, shader.code,
-      shader.size_bytes, nullptr, "main", 64, UseRtPipelineCache());
+      shader.size_bytes, nullptr, "main", ResolveComputeSubgroupSize(),
+      UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGW(
         "VulkanRenderTargetCache: Failed to create optional direct host 7e3 "
@@ -2995,7 +3019,7 @@ VkPipeline VulkanRenderTargetCache::GetDirectHostFormatResolvePipeline(
       (is_depth && resolve_compute_64x1_)
           ? GetResolveCompute64x1SpecializationInfo()
           : nullptr,
-      "main", 64, UseRtPipelineCache());
+      "main", ResolveComputeSubgroupSize(), UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGW(
         "VulkanRenderTargetCache: Failed to create optional direct host "
@@ -5983,6 +6007,8 @@ void VulkanRenderTargetCache::PollRuntimeDebugProperties() {
   poll_bool_prop("debug.xendroid.resolve_compute_64x1",
                  cvars::vulkan_resolve_compute_64x1,
                  "vulkan_resolve_compute_64x1");
+  poll_bool_prop("debug.xendroid.resolve_wave32", cvars::vulkan_resolve_wave32,
+                 "vulkan_resolve_wave32");
   {
     char val[PROP_VALUE_MAX] = {};
     if (__system_property_get("debug.xendroid.rt_rows_on_demand", val) > 0) {
@@ -13439,8 +13465,8 @@ VkPipeline VulkanRenderTargetCache::GetDumpPipeline(DumpPipelineKey key) {
       msaa_single_sample_storage_, command_processor_.GetVulkanDevice(),
       key.is_depth ? dump_pipeline_layout_depth_ : dump_pipeline_layout_color_,
       reinterpret_cast<const uint32_t*>(shader_code.data()),
-      sizeof(uint32_t) * shader_code.size(), nullptr, "main", 0,
-      UseRtPipelineCache());
+      sizeof(uint32_t) * shader_code.size(), nullptr, "main",
+      resolve_wave32_ ? 32u : 0u, UseRtPipelineCache());
   if (pipeline == VK_NULL_HANDLE) {
     XELOGE(
         "VulkanRenderTargetCache: Failed to create a render target dumping "

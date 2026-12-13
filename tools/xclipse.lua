@@ -58,6 +58,8 @@ local PROPS = {
   "debug.xendroid.resolve_texture_only",
   "debug.xendroid.resolve_color_texture_only",
   "debug.xendroid.resolve_prepromote",
+  "debug.xendroid.resolve_wave32",
+  "debug.xendroid.fragment_wave32",
 }
 
 -- Keys of the verified GOW1 performance profile (final_xclipse_v195).
@@ -579,7 +581,7 @@ local function applyProfile(text, profile, extra)
   return text
 end
 
-local pad_nonce = 0
+local pad_nonce = (os.time() % 100000) * 100
 local function sendPad(spec)
   if not spec:find("#") then
     pad_nonce = pad_nonce + 1

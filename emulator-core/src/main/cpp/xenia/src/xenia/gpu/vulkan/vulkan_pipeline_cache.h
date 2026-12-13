@@ -917,6 +917,9 @@ class VulkanPipelineCache : public GuestSpirvShaderCache::Host {
   // Vulkan pipeline cache for faster pipeline creation.
   VkPipelineCache vk_pipeline_cache_ = VK_NULL_HANDLE;
   PFN_vkMergePipelineCaches vk_merge_pipeline_caches_ = nullptr;
+  // Latched at Initialize() from cvars::vulkan_fragment_wave32 when the device
+  // supports VK_EXT_subgroup_size_control for 32-lane fragment subgroups.
+  bool fragment_wave32_ = false;
 
   std::unordered_map<PipelineDescription, Pipeline, PipelineDescription::Hasher>
       pipelines_;

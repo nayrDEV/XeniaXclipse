@@ -280,6 +280,7 @@ class VulkanDevice {
     uint32_t minSubgroupSize = 0;
     uint32_t maxSubgroupSize = 0;
     uint32_t maxComputeWorkgroupSubgroups = 0;
+    VkShaderStageFlags requiredSubgroupSizeStages = 0;
     bool subgroupSizeControl = false;
     bool computeFullSubgroups = false;
     bool maintenance4 = false;
@@ -751,6 +752,14 @@ class VulkanDevice {
   };
 
   const MemoryTypes& memory_types() const { return memory_types_; }
+
+  bool CanRequireSubgroupSize(uint32_t size,
+                              VkShaderStageFlagBits stage) const {
+    return size != 0 && properties_.subgroupSizeControl &&
+           size >= properties_.minSubgroupSize &&
+           size <= properties_.maxSubgroupSize &&
+           (properties_.requiredSubgroupSizeStages & stage) != 0;
+  }
 
   // Returns whether a device loss has been observed for the first time, so, for
   // instance, logging of the device loss can be limited only to the location

@@ -1,0 +1,24 @@
+# Gears of War 1 (4D5307D5) - idempotent swap-clocked Continue Campaign -> Act 1
+# START is a no-op on MAIN MENU, so 3x START guarantees landing on MAIN MENU -> CAMPAIGN.
+wait title 4D5307D5 180
+idle 300
+START
+idle 240
+START
+idle 240
+START
+idle 150
+A
+idle 180
+A
+idle 180
+DPAD_DOWN
+idle 40
+A
+idle 180
+A
+idle 60
+mark CONTINUE_SENT
+wait draws>=500 180
+mark INGAME_READY
+end

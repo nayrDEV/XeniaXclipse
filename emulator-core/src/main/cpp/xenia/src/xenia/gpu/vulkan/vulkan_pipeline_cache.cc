@@ -18,6 +18,10 @@
 #include <set>
 #include <string>
 
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
+
 #include "third_party/fmt/include/fmt/format.h"
 #include "xenia/base/assert.h"
 #include "xenia/base/byte_order.h"
@@ -95,6 +99,13 @@ DEFINE_bool(
     "otherwise the same, so on is safe in itself; off for the untested "
     "titles. debug.xendroid.depth_clamp_no_depth switches it at run time on "
     "Android (new pipelines are created on the fly).",
+    "Vulkan");
+DEFINE_bool(
+    vulkan_fragment_wave32, false,
+    "Request Wave32 (32-lane subgroups) for guest fragment shaders via "
+    "VK_EXT_subgroup_size_control. Reduces VGPR pressure on RDNA2 GPUs when "
+    "fragment shaders spill or hit low occupancy. Read at initialization "
+    "(startup prop: debug.xendroid.fragment_wave32).",
     "Vulkan");
 DEFINE_bool(
     vulkan_async_skip_draws, true,
@@ -486,6 +497,31 @@ bool VulkanPipelineCache::Initialize() {
           device_properties
               .extendedDynamicState3PrimitiveTopologyUnrestricted;
     }
+  }
+
+  {
+#if defined(__ANDROID__)
+    char fw32_prop[PROP_VALUE_MAX] = {};
+    if (__system_property_get("debug.xendroid.fragment_wave32", fw32_prop) >
+        0) {
+      if (std::strcmp(fw32_prop, "0") == 0 ||
+          std::strcmp(fw32_prop, "false") == 0) {
+        cvars::vulkan_fragment_wave32 = false;
+        XELOGI("debug.xendroid.fragment_wave32: vulkan_fragment_wave32 = false");
+      } else if (std::strcmp(fw32_prop, "1") == 0 ||
+                 std::strcmp(fw32_prop, "true") == 0) {
+        cvars::vulkan_fragment_wave32 = true;
+        XELOGI("debug.xendroid.fragment_wave32: vulkan_fragment_wave32 = true");
+      }
+    }
+#endif
+    const bool frag_wave32_supported = vulkan_device->CanRequireSubgroupSize(
+        32u, VK_SHADER_STAGE_FRAGMENT_BIT);
+    fragment_wave32_ = cvars::vulkan_fragment_wave32 && frag_wave32_supported;
+    XELOGI(
+        "VulkanPipelineCache: fragment shader Wave32 = {} (requested={}, "
+        "stage_supported={})",
+        fragment_wave32_, cvars::vulkan_fragment_wave32, frag_wave32_supported);
   }
 
   if (!guest_shader_cache_.Initialize()) {
@@ -3407,6 +3443,8 @@ bool VulkanPipelineCache::EnsurePipelineCreated(
     shader_stage_geometry.pSpecializationInfo = nullptr;
   }
   // Fragment shader.
+  VkPipelineShaderStageRequiredSubgroupSizeCreateInfo
+      fragment_subgroup_size_info = {};
   VkPipelineShaderStageCreateInfo& shader_stage_fragment =
       shader_stages[shader_stage_count++];
   shader_stage_fragment.sType =
@@ -3510,6 +3548,13 @@ bool VulkanPipelineCache::EnsurePipelineCreated(
   }
   if (shader_stage_fragment.module == VK_NULL_HANDLE) {
     --shader_stage_count;
+  } else if (fragment_wave32_) {
+    fragment_subgroup_size_info.sType =
+        VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO;
+    fragment_subgroup_size_info.pNext =
+        const_cast<void*>(shader_stage_fragment.pNext);
+    fragment_subgroup_size_info.requiredSubgroupSize = 32u;
+    shader_stage_fragment.pNext = &fragment_subgroup_size_info;
   }
 
   VkPipelineVertexInputStateCreateInfo vertex_input_state = {};
@@ -4632,6 +4677,9 @@ void VulkanPipelineCache::InitializeShaderStorage(
   }
   if (render_target_cache_.host_render_scale().IsDownscale()) {
     vk_pipeline_cache_name += ".rs075";
+  }
+  if (fragment_wave32_) {
+    vk_pipeline_cache_name += ".fw32";
   }
   vk_pipeline_cache_path_ =
       shader_storage_local_root / (vk_pipeline_cache_name + ".vk.bin");

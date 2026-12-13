@@ -2080,6 +2080,12 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
   // Latched at Initialize() from cvars::vulkan_resolve_compute_64x1 so
   // WorkgroupSize specialization and dispatch group counts always match.
   bool resolve_compute_64x1_ = false;
+  // Latched at Initialize() from cvars::vulkan_resolve_wave32 when the device
+  // supports VK_EXT_subgroup_size_control for 32-lane compute subgroups.
+  bool resolve_wave32_ = false;
+  uint32_t ResolveComputeSubgroupSize() const {
+    return resolve_wave32_ ? 32u : 64u;
+  }
 
   void PollRuntimeDebugProperties();
 

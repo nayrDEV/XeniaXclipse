@@ -262,11 +262,9 @@ VkPipeline CreateComputePipeline(
   pipeline_create_info.basePipelineHandle = VK_NULL_HANDLE;
   pipeline_create_info.basePipelineIndex = -1;
 
-  // Request specific subgroup size if supported and in range.
-  if (required_subgroup_size != 0 &&
-      vulkan_device->properties().subgroupSizeControl &&
-      required_subgroup_size >= vulkan_device->properties().minSubgroupSize &&
-      required_subgroup_size <= vulkan_device->properties().maxSubgroupSize) {
+  // Request specific subgroup size if supported for compute and in range.
+  if (vulkan_device->CanRequireSubgroupSize(required_subgroup_size,
+                                            VK_SHADER_STAGE_COMPUTE_BIT)) {
     subgroup_size_info.requiredSubgroupSize = required_subgroup_size;
     pipeline_create_info.stage.pNext = &subgroup_size_info;
   }

@@ -383,6 +383,19 @@ static const Quirk kQuirks[] = {
      "depth resolves stay in promoted textures instead of a guest RAM copy "
      "(readback_resolve is none for this title)",
      IsMesaRadvDriver},
+    {0x4D5307D5, "vulkan_direct_host_resolve_format_alias", true,
+     "bit-exact pack-format override converts aliased color resolves directly "
+     "without EDRAM dump (A/B -0.41 ms/fr resolve, -1.06 ms N/D, identical)",
+     IsMesaRadvDriver},
+    {0x4D5307D5, "vulkan_direct_host_resolve_depth_owned_rects", true,
+     "drop stale aliased color padding tiles from depth resolves when depth "
+     "tiles are owned (A/B -1.72 ms/fr: -0.56 ms resolve, texload k_24_8 "
+     "1.15 -> 0.00 ms, identical)",
+     IsMesaRadvDriver},
+    {0x4D5307D5, "vulkan_direct_host_resolve_color_texture_only", true,
+     "color resolves stay in promoted textures without guest RAM copy "
+     "(readback_resolve is none; A/B -1.43 ms/fr resolve, identical)",
+     IsMesaRadvDriver},
     {0x4D5307D5, "vulkan_shading_rate", int64_t(1),
      "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},

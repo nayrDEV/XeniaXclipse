@@ -2136,6 +2136,11 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
                             maxSubgroupSize);
     XE_UI_VULKAN_PROPERTY_2(properties_1_3_EXT_subgroup_size_control,
                             maxComputeWorkgroupSubgroups);
+    device->properties_.requiredSubgroupSizeStages =
+        properties_1_3_EXT_subgroup_size_control.requiredSubgroupSizeStages;
+    XELOGI("* requiredSubgroupSizeStages: {}",
+           vk::to_string(vk::ShaderStageFlags(
+               device->properties_.requiredSubgroupSizeStages)));
     if (with_gpu_emulation) {
       // On Vulkan 1.3 these are enabled through
       // VkPhysicalDeviceVulkan13Features.
