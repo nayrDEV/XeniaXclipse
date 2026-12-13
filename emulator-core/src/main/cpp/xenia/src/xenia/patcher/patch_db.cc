@@ -101,6 +101,64 @@ void SetPatchEnabled(std::vector<std::string>& patch, bool enabled) {
                "    is_enabled = " + value + (crlf ? "\r" : ""));
 }
 
+struct DefaultEnabledBundledPatch {
+  uint32_t title_id;
+  std::string_view patch_name;
+};
+
+// Hardware-verified compatibility patches enabled by default in the bundled
+// patch database. Local overrides under patches/<file>.patch.toml always take
+// precedence via MergePatchFiles(keep_extra_enabled=true).
+constexpr DefaultEnabledBundledPatch kDefaultEnabledBundledPatches[] = {
+    // Gears of War 1 (US/EU, TU5, Japan): disables UE3 2x MSAA predicated
+    // tiling (GUseTilingCode=FALSE, GTilingMode=4/0), eliminating solid black
+    // polygonal shadow/lighting artifacts on characters in cutscenes and
+    // gameplay while reducing GPU load on Xclipse 530 (30 FPS @ 1152 MHz).
+    {0x4D5307D5, "Black Shading Fix"},
+};
+
+bool IsDefaultEnabledBundledPatch(uint32_t title_id,
+                                  std::string_view patch_name) {
+  for (const auto& entry : kDefaultEnabledBundledPatches) {
+    if (entry.title_id == title_id && entry.patch_name == patch_name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void ApplyDefaultEnabledBundledPatches(PatchSourceFile& file) {
+  bool any_changed = false;
+  for (auto& patch : file.entry.patch_info) {
+    if (!patch.is_enabled &&
+        IsDefaultEnabledBundledPatch(file.entry.title_id, patch.patch_name)) {
+      patch.is_enabled = true;
+      any_changed = true;
+    }
+  }
+  if (!any_changed) {
+    return;
+  }
+  PatchFileText text = SplitPatchFile(file.toml_content);
+  if (text.patches.size() != file.entry.patch_info.size()) {
+    return;
+  }
+  std::vector<std::string> lines = std::move(text.header);
+  for (size_t i = 0; i < text.patches.size(); ++i) {
+    if (IsDefaultEnabledBundledPatch(file.entry.title_id,
+                                     file.entry.patch_info[i].patch_name)) {
+      SetPatchEnabled(text.patches[i], true);
+    }
+    lines.insert(lines.end(), text.patches[i].begin(), text.patches[i].end());
+  }
+  std::string updated;
+  for (const auto& line : lines) {
+    updated += line;
+    updated += '\n';
+  }
+  file.toml_content = std::move(updated);
+}
+
 struct BundledIndex {
   std::vector<PatchSourceFile> all;
   std::unordered_map<uint32_t, std::vector<size_t>> by_title;
@@ -129,6 +187,7 @@ const BundledIndex& GetBundledIndex() {
       bpf.filename = std::move(filename);
       bpf.toml_content = std::string(data);
       bpf.entry = std::move(entry);
+      ApplyDefaultEnabledBundledPatches(bpf);
       idx.all.push_back(std::move(bpf));
     });
     std::sort(idx.all.begin(), idx.all.end(),

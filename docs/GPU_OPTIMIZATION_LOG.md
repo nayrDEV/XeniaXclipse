@@ -97,23 +97,24 @@ de depth pela CPU que exija a cópia para RAM.
 Também adicionado `tools/xclipse.lua segments XE.LOG` para gerar a tabela de
 ms por janela de frames automaticamente.
 
-## Dívida visual conhecida — GOW1 (não corrigir agora)
+## Dívida visual conhecida — GOW1 — **RESOLVIDA em 2026-12-13**
 
-Cena: cutscene logo após sair da cela (o "Shit." / Dom de costas e rosto).
-Sintoma: sombras muito duras/cortadas em preto sólido nas costas e no rosto.
+Cena: cutscene inicial na cela (Dom de costas/braço esquerdo/nuca em *"Is that right."* e *"What about the other prisoners?"*).
+Sintoma: polígonos triangulares e faixas em preto sólido nas costas, nuca e braço esquerdo do Dom.
 
-Referência visual: `final_xclipse_v195/08_ingame_vrs1.png` (run antiga) e a
-sessão jogada em 2026-12-12.
+### Isolamento científico (4 runs controladas na mesma cutscene)
 
-Suspeitos, em ordem de probabilidade para o A/B futuro:
+1. **Baseline com quirks Xclipse** (`bench/20261213_090056_gow1_shadow_baseline/`): `30,0 FPS`, GPU `89–98% @ 1300 MHz` — **artefato presente** em `cut_09_t45s.png` e `cut_10_t50s.png`.
+2. **Defaults puros do Xenia** (todos os 20 quirks GOW1/RADV desligados via `4D5307D5.config.toml`, `bench/20261213_090442_gow1_shadow_pure_defaults/`): `22,0–23,8 FPS`, GPU `100% @ 1300 MHz` — **artefato 100% idêntico**, comprovando que **nenhum quirk do XeniaXclipse** causou o bug.
+3. **`depth_float24_convert_in_pixel_shader=true` + `depth_float24_round=true` + `VRS=0`** (`bench/20261213_090945_gow1_shadow_test_f24/`): `18,6–20,3 FPS` — **artefato 100% idêntico**.
+4. **Patch oficial `Black Shading Fix`** (`GUseTilingCode = FALSE`, `GTilingMode = 4`, `bench/20261213_091324_gow1_shadow_test_patch/` + gameplay Act 1 `bench/20261213_092443_gow1_black_shading_fix_hall_clean/`):
+   - **Visual:** polígonos pretos na nuca, costas e braço esquerdo do Dom **100% eliminados**; armadura do Marcus, sombras no chão e iluminação em gameplay 100% limpos.
+   - **Desempenho (bônus!):** ao desligar o predicated tiling 2× MSAA na própria UE3, o consumo de GPU na cutscene caiu de `89–98% @ 1300 MHz` → **`80–87% @ 1152–1300 MHz`**, e no gameplay Act 1 (corredor/cela) manteve **`30,0 FPS` cravados** baixando de `90,3% @ 1300 MHz (70–74 °C)` para **`85,2% @ 1152 MHz (62–66 °C)`** (`-8 °C`).
 
-1. `render_target_7e3_as_r11g11b10=true` — perde 2 bits de alpha de destino.
-2. `spirv_ps_relaxed_math=9` — FMA/relaxed math em pixel shaders.
-3. Caminho de shadow/depth (resolve `kD24S8`/ownership) e o modo MSAA/R2SS.
-4. `vulkan_msaa_single_sample_storage` / R2SS no alvo 2x.
+### Correção permanente integrada no APK
 
-Status: **dívida visual**, prioridade depois de fechar os gargalos de GPU.
-Não alterar o quirk do GOW1 sem A/B nessa mesma cutscene e screenshot.
+- `emulator-core/src/main/cpp/xenia/src/xenia/patcher/CMakeLists.txt`: corrigido o fallback do bundle de patches para incluir os **503 arquivos `.patch.toml`** de `patches/xenia-canary/patches/` (`93 KiB` comprimidos; antes o bundle embutido saía vazio porque `build/data_repos/game-patches/patches` não existia no repo).
+- `emulator-core/src/main/cpp/xenia/src/xenia/patcher/patch_db.cc`: tabela declarativa `kDefaultEnabledBundledPatches[]` + `ApplyDefaultEnabledBundledPatches()` habilitando `"Black Shading Fix"` por padrão para `0x4D5307D5` (US/EU, TU5 e Japan), preservando prioridade de qualquer override local em `compose/patches/`.
 
 ## 2026-12-12 — A/B de resolves N/D no GOW1 (format alias x ownership)
 

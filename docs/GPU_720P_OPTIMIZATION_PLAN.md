@@ -3,7 +3,7 @@
 Objetivo: maximizar FPS, folga térmica e eficiência de banda em **720p nativo (`1280×720`)** na Samsung Xclipse 530 (Galaxy A55 / Exynos 1480 / RADV v1.9.5), testando **uma otimização por vez**, com **cooldown térmico** entre execuções pesadas (esperar GPU ≤ 52 °C antes de cada run de bancada) e **validação visual obrigatória por screenshot** antes de promover qualquer mudança.
 
 > Escopo: **100% GPU**. CPU Replay / JIT ficam para a próxima fase (`docs/CPU_OPTIMIZATION_ROADMAP.md`).
-> Dívida visual conhecida (sombras duras na cutscene do Dom) permanece congelada até o fechamento desta fase.
+> Dívida visual das sombras do GOW1 (cutscene inicial do Dom): **RESOLVIDA** em 2026-12-13 (bundle de 503 patches embutido no `xenia-patcher` + `Black Shading Fix` habilitado por padrão para `0x4D5307D5`, eliminando 100% os polígonos pretos e reduzindo GPU/temp para `85,2% @ 1152 MHz` / `62–66 °C` a `30,0 FPS`).
 
 ---
 
