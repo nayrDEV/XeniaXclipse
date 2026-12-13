@@ -27,6 +27,7 @@
 
 DECLARE_path(log_file);
 #include "xenia/cpu/compiler/compiler_passes.h"
+#include "xenia/cpu/compiler/passes/volatile_gpr_clobber.h"
 #include "xenia/cpu/cpu_flags.h"
 #include "xenia/cpu/ppc/ppc_frontend.h"
 #include "xenia/cpu/ppc/ppc_hir_builder.h"
@@ -48,6 +49,68 @@ DECLARE_bool(debug);
 DECLARE_bool(store_all_context_values);
 DECLARE_bool(ppc_hle_memory_ops);
 DECLARE_string(ppc_hle_memory_functions);
+DECLARE_bool(emit_mmio_aware_stores_for_recorded_exception_addresses);
+
+namespace {
+
+// Snapshot XexModule's recorded MMIO exception flags onto 32-bit LOAD/STORE
+// HIR instructions once before Compiler::Compile so LoopContextPromotionPass,
+// RegisterAllocationPass, and A64Emitter observe an immutable decision without
+// racing against concurrent MMIO fault recording.
+void StampPossibleMmioFlags(xe::cpu::hir::HIRBuilder* builder,
+                            xe::cpu::GuestFunction* function) {
+  if (!cvars::emit_mmio_aware_stores_for_recorded_exception_addresses ||
+      !builder || !function) {
+    return;
+  }
+  auto* xex_module = dynamic_cast<xe::cpu::XexModule*>(function->module());
+  if (!xex_module) {
+    return;
+  }
+  namespace vc = xe::cpu::compiler::passes::volatile_clobber;
+  for (auto* block = builder->first_block(); block; block = block->next) {
+    uint32_t current_guest_addr = 0;
+    for (auto* instr = block->instr_head; instr; instr = instr->next) {
+      const xe::cpu::hir::Opcode op = instr->GetOpcodeNum();
+      if (op == xe::cpu::hir::OPCODE_SOURCE_OFFSET) {
+        current_guest_addr = static_cast<uint32_t>(instr->src1.offset);
+        continue;
+      }
+      if (!current_guest_addr) {
+        continue;
+      }
+      const bool is_load = op == xe::cpu::hir::OPCODE_LOAD ||
+                           op == xe::cpu::hir::OPCODE_LOAD_OFFSET;
+      const bool is_store = op == xe::cpu::hir::OPCODE_STORE;
+      const bool is_store_off = op == xe::cpu::hir::OPCODE_STORE_OFFSET;
+      if (!is_load && !is_store && !is_store_off) {
+        continue;
+      }
+      const bool dest_is_i32 =
+          is_load && instr->dest &&
+          instr->dest->type == xe::cpu::hir::INT32_TYPE;
+      const bool src2_is_i32 =
+          is_store && instr->src2.value &&
+          instr->src2.value->type == xe::cpu::hir::INT32_TYPE;
+      const bool src3_is_i32 =
+          is_store_off && instr->src3.value &&
+          instr->src3.value->type == xe::cpu::hir::INT32_TYPE;
+      const bool candidate = vc::Is32BitLoadStoreMmioCandidate(
+          is_load, is_store, is_store_off, dest_is_i32, src2_is_i32,
+          src3_is_i32);
+      if (!candidate) {
+        continue;
+      }
+      const auto* flags =
+          xex_module->GetInstructionAddressFlags(current_guest_addr);
+      if (flags && flags->accessed_mmio) {
+        instr->flags |= xe::cpu::hir::LOAD_STORE_POSSIBLE_MMIO;
+      }
+    }
+  }
+}
+
+}  // namespace
 
 namespace xe {
 namespace cpu {
@@ -430,6 +493,9 @@ bool PPCTranslator::Translate(GuestFunction* function,
     debug_info->set_raw_hir_disasm(xe_strdup(string_buffer_.buffer()));
     string_buffer_.Reset();
   }
+
+  // Snapshot recorded MMIO flags before optimization/register allocation.
+  StampPossibleMmioFlags(builder_.get(), function);
 
   // Compile/optimize/etc.
   if (!compiler_->Compile(builder_.get())) {

@@ -61,6 +61,10 @@ local PROPS = {
   "debug.xendroid.resolve_wave32",
   "debug.xendroid.fragment_wave32",
   "debug.xendroid.ps_relaxed_precision",
+  "debug.xendroid.shm_stop_tex_coalesce",
+  "debug.xendroid.submit_pbe",
+  "debug.xendroid.a64_precise_load_clobber",
+  "debug.xendroid.a64_ra_stats",
 }
 
 -- Keys of the verified GOW1 performance profile (final_xclipse_v195).

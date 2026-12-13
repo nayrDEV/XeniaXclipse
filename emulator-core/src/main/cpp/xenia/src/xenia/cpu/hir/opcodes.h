@@ -38,6 +38,10 @@ enum RoundMode {
 enum LoadStoreFlags {
   LOAD_STORE_BYTE_SWAP = 1 << 0,
   LOAD_STORE_NO_PHYSICAL_SKEW = 1 << 1,
+  // Snapshotted pre-compile from XexModule InfoCacheFlags::accessed_mmio so
+  // LoopContextPromotionPass, RegisterAllocationPass, and A64Emitter agree
+  // without races on whether a 32-bit load/store may call MMIOAwareLoad/Store.
+  LOAD_STORE_POSSIBLE_MMIO = 1 << 2,
 };
 
 enum CacheControlType {

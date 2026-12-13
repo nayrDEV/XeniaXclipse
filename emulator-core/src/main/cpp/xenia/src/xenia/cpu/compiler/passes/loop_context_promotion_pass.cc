@@ -10,16 +10,19 @@
 #include "xenia/cpu/compiler/passes/loop_context_promotion_pass.h"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <unordered_set>
 #include <vector>
 
 #include "xenia/base/cvar.h"
+#include "xenia/base/logging.h"
 #include "xenia/base/profiling.h"
 #include "xenia/cpu/backend/backend.h"
 #include "xenia/cpu/backend/machine_info.h"
 #include "xenia/cpu/compiler/passes/cross_block_context_analysis.h"
 #include "xenia/cpu/compiler/passes/register_allocation_pass.h"
+#include "xenia/cpu/compiler/passes/volatile_gpr_clobber.h"
 #include "xenia/cpu/ppc/ppc_context.h"
 #include "xenia/cpu/processor.h"
 
@@ -28,6 +31,8 @@ DECLARE_bool(disable_context_promotion);
 DECLARE_bool(store_all_context_values);
 DECLARE_bool(full_optimization_even_with_debug);
 DECLARE_bool(context_promote_vec128);
+DECLARE_bool(a64_precise_load_clobber);
+DECLARE_bool(a64_log_ra_stats);
 
 DEFINE_bool(
     a64_loop_context_promotion, true,
@@ -174,11 +179,18 @@ bool LoopContextPromotionPass::Run(HIRBuilder* builder) {
     lb.fallthrough_block =
         block->next ? static_cast<uint32_t>(block->next->ordinal) : UINT32_MAX;
 
+    bool at_block_head = true;
     for (Instr* i = block->instr_head; i; i = i->next) {
       cross_block::LoopInstr li;
       const Opcode num = i->GetOpcodeNum();
+      const bool raw_clobbers = RegisterAllocationPass::ClobbersVolatileGprs(i);
       li.clobbers_volatile_gprs =
-          RegisterAllocationPass::ClobbersVolatileGprs(i);
+          volatile_clobber::LoopInstrClobbersVolatileGprs(
+              raw_clobbers, num == OPCODE_CHECK_PREEMPT, at_block_head,
+              cvars::a64_precise_load_clobber);
+      if (!i->IsFake() && num != OPCODE_CHECK_PREEMPT) {
+        at_block_head = false;
+      }
       li.is_unconditional_jump = IsUnconditionalJumpInstr(i);
 
       if (const Label* target = i->BranchLabel()) {
@@ -233,6 +245,37 @@ bool LoopContextPromotionPass::Run(HIRBuilder* builder) {
       cross_block::SelectPromotableLoops(loop_blocks, kContextLayout, opts);
   if (plans.empty()) {
     return true;
+  }
+
+  if (cvars::a64_log_ra_stats) {
+    static std::atomic<uint64_t> loop_total{0};
+    static std::atomic<uint64_t> loop_cap5{0};
+    static std::atomic<uint64_t> loop_cap3{0};
+    static std::atomic<uint64_t> loop_gprs{0};
+    for (const auto& p : plans) {
+      const uint64_t n = loop_total.fetch_add(1, std::memory_order_relaxed) + 1;
+      if (p.clobbers_volatile_gprs) {
+        loop_cap3.fetch_add(1, std::memory_order_relaxed);
+      } else {
+        loop_cap5.fetch_add(1, std::memory_order_relaxed);
+      }
+      uint64_t gpr_n = 0;
+      for (const auto& s : p.promoted) {
+        if (!s.is_vec && !s.is_float) {
+          ++gpr_n;
+        }
+      }
+      loop_gprs.fetch_add(gpr_n, std::memory_order_relaxed);
+      if ((n % 500u) == 0u) {
+        XELOGI(
+            "A64LoopPromoStats (precise={}): loops={} cap5={} cap3={} "
+            "promoted_gprs={}",
+            cvars::a64_precise_load_clobber ? 1 : 0, n,
+            loop_cap5.load(std::memory_order_relaxed),
+            loop_cap3.load(std::memory_order_relaxed),
+            loop_gprs.load(std::memory_order_relaxed));
+      }
+    }
   }
 
   auto& out_plan = builder->loop_promotion_plan();

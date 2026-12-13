@@ -29,6 +29,7 @@
 #include "xenia/cpu/backend/a64/a64_seq_util.h"
 #include "xenia/cpu/backend/a64/a64_stack_layout.h"
 #include "xenia/cpu/backend/a64/a64_tracers.h"
+#include "xenia/cpu/compiler/passes/volatile_gpr_clobber.h"
 #include "xenia/cpu/hir/instr.h"
 #include "xenia/cpu/ppc/ppc_context.h"
 #include "xenia/cpu/processor.h"
@@ -36,6 +37,7 @@
 
 DECLARE_bool(emit_mmio_aware_stores_for_recorded_exception_addresses);
 DECLARE_bool(emit_inline_mmio_checks);
+DECLARE_bool(a64_precise_load_clobber);
 
 DEFINE_bool(a64_native_reserved_ops, true,
             "Compile guest lwarx/stwcx. inline instead of calling the "
@@ -110,6 +112,17 @@ static bool IsPossibleMMIOInstruction(A64Emitter& e, const hir::Instr* i) {
   }
   auto* flags = guest_module->GetInstructionAddressFlags(guest_address);
   return flags && flags->accessed_mmio;
+}
+
+static bool ShouldEmitMmioAwareLoadStore32(A64Emitter& e, const hir::Instr* i) {
+  namespace vc = xe::cpu::compiler::passes::volatile_clobber;
+  static_assert(vc::kLoadStoreFlagPossibleMmio == hir::LOAD_STORE_POSSIBLE_MMIO,
+                "kLoadStoreFlagPossibleMmio must mirror LOAD_STORE_POSSIBLE_MMIO");
+  if (cvars::a64_precise_load_clobber) {
+    return vc::ShouldEmitMmioAwareLoadStore32(i->flags, true, false);
+  }
+  return vc::ShouldEmitMmioAwareLoadStore32(i->flags, false,
+                                            IsPossibleMMIOInstruction(e, i));
 }
 
 // ============================================================================
@@ -693,7 +706,7 @@ struct LOAD_I32 : Sequence<LOAD_I32, I<OPCODE_LOAD, I32Op, I64Op>> {
     const bool skip_skew =
         (i.instr->flags & LoadStoreFlags::LOAD_STORE_NO_PHYSICAL_SKEW) != 0;
     const bool use_lrcpc = e.UseLrcpcForTsoLoad(i.instr);
-    if (IsPossibleMMIOInstruction(e, i.instr)) {
+    if (ShouldEmitMmioAwareLoadStore32(e, i.instr)) {
       void* mmio_fn = (void*)&MMIOAwareLoad<uint32_t, false>;
       if (i.instr->flags & LoadStoreFlags::LOAD_STORE_BYTE_SWAP) {
         mmio_fn = (void*)&MMIOAwareLoad<uint32_t, true>;
@@ -928,7 +941,7 @@ struct STORE_I32 : Sequence<STORE_I32, I<OPCODE_STORE, VoidOp, I64Op, I32Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
     const bool skip_skew =
         (i.instr->flags & LoadStoreFlags::LOAD_STORE_NO_PHYSICAL_SKEW) != 0;
-    if (IsPossibleMMIOInstruction(e, i.instr)) {
+    if (ShouldEmitMmioAwareLoadStore32(e, i.instr)) {
       void* mmio_fn = (void*)&MMIOAwareStore<uint32_t, false>;
       if (i.instr->flags & LoadStoreFlags::LOAD_STORE_BYTE_SWAP) {
         mmio_fn = (void*)&MMIOAwareStore<uint32_t, true>;
@@ -1219,7 +1232,7 @@ struct LOAD_OFFSET_I32
     const bool skip_skew =
         (i.instr->flags & LoadStoreFlags::LOAD_STORE_NO_PHYSICAL_SKEW) != 0;
     const bool use_lrcpc = e.UseLrcpcForTsoLoad(i.instr);
-    if (IsPossibleMMIOInstruction(e, i.instr)) {
+    if (ShouldEmitMmioAwareLoadStore32(e, i.instr)) {
       void* mmio_fn = (void*)&MMIOAwareLoad<uint32_t, false>;
       if (i.instr->flags & LoadStoreFlags::LOAD_STORE_BYTE_SWAP) {
         mmio_fn = (void*)&MMIOAwareLoad<uint32_t, true>;
@@ -1396,7 +1409,7 @@ struct STORE_OFFSET_I32
   static void Emit(A64Emitter& e, const EmitArgType& i) {
     const bool skip_skew =
         (i.instr->flags & LoadStoreFlags::LOAD_STORE_NO_PHYSICAL_SKEW) != 0;
-    if (IsPossibleMMIOInstruction(e, i.instr)) {
+    if (ShouldEmitMmioAwareLoadStore32(e, i.instr)) {
       void* mmio_fn = (void*)&MMIOAwareStore<uint32_t, false>;
       if (i.instr->flags & LoadStoreFlags::LOAD_STORE_BYTE_SWAP) {
         mmio_fn = (void*)&MMIOAwareStore<uint32_t, true>;

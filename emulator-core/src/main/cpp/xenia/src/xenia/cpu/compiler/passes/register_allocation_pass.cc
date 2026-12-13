@@ -9,6 +9,7 @@
 
 #include "xenia/cpu/compiler/passes/register_allocation_pass.h"
 
+#include <atomic>
 #include <cstring>
 #include <unordered_map>
 
@@ -19,7 +20,10 @@
 #include "xenia/base/profiling.h"
 #include "xenia/cpu/backend/backend.h"
 #include "xenia/cpu/compiler/compiler.h"
+#include "xenia/cpu/compiler/passes/volatile_gpr_clobber.h"
 #include "xenia/cpu/processor.h"
+
+DECLARE_bool(emit_inline_mmio_checks);
 
 DEFINE_bool(
     a64_call_aware_volatile_gprs, true,
@@ -28,6 +32,33 @@ DEFINE_bool(
     "cross any helper/guest call, saving callee-saved registers (x22-x28) "
     "for call-crossing values and reducing stack spills.",
     "CPU");
+
+DEFINE_bool(
+    a64_precise_load_clobber, true,
+    "Only mark 32-bit guest LOAD/STORE as clobbering volatile GPRs (x5-x13) "
+    "when emit_inline_mmio_checks is enabled or the instruction was "
+    "snapshotted with LOAD_STORE_POSSIBLE_MMIO, and stop block-head "
+    "CHECK_PREEMPT from throttling LoopContextPromotionPass from 5 to 3 GPRs. "
+    "Overridable on Android via debug.xendroid.a64_precise_load_clobber=0|1.",
+    "CPU");
+
+DEFINE_bool(
+    a64_log_ra_stats, false,
+    "Log periodic A64 register-allocation and loop-promotion statistics "
+    "(volatile GPR allocations, spills, rematerializations, loop GPR caps). "
+    "Overridable on Android via debug.xendroid.a64_ra_stats=0|1.",
+    "CPU");
+
+namespace {
+struct RaStatsCounters {
+  std::atomic<uint64_t> funcs{0};
+  std::atomic<uint64_t> gpr_vol_allocs{0};
+  std::atomic<uint64_t> gpr_callee_allocs{0};
+  std::atomic<uint64_t> gpr_spills{0};
+  std::atomic<uint64_t> gpr_remats{0};
+};
+RaStatsCounters g_ra_stats;
+}  // namespace
 
 namespace xe {
 namespace cpu {
@@ -280,6 +311,30 @@ bool RegisterAllocationPass::Run(HIRBuilder* builder) {
     block = block->next;
   }
 
+  static_assert(volatile_clobber::kLoadStoreFlagPossibleMmio ==
+                    hir::LOAD_STORE_POSSIBLE_MMIO,
+                "kLoadStoreFlagPossibleMmio must mirror LOAD_STORE_POSSIBLE_MMIO");
+  if (cvars::a64_log_ra_stats) {
+    const uint64_t n =
+        g_ra_stats.funcs.fetch_add(1, std::memory_order_relaxed) + 1;
+    if ((n % 2000u) == 0u) {
+      const uint64_t vol =
+          g_ra_stats.gpr_vol_allocs.load(std::memory_order_relaxed);
+      const uint64_t cal =
+          g_ra_stats.gpr_callee_allocs.load(std::memory_order_relaxed);
+      const uint64_t spl =
+          g_ra_stats.gpr_spills.load(std::memory_order_relaxed);
+      const uint64_t rem =
+          g_ra_stats.gpr_remats.load(std::memory_order_relaxed);
+      const uint64_t tot = vol + cal;
+      XELOGI(
+          "A64RAStats (precise={}): funcs={} gpr_vol={} ({:.1f}%) "
+          "gpr_callee={} gpr_spills={} gpr_remat={}",
+          cvars::a64_precise_load_clobber ? 1 : 0, n, vol,
+          tot ? (100.0 * double(vol) / double(tot)) : 0.0, cal, spl, rem);
+    }
+  }
+
   return true;
 }
 
@@ -428,13 +483,19 @@ bool RegisterAllocationPass::ClobbersVolatileGprs(const Instr* instr) {
       return true;
     case OPCODE_LOAD:
     case OPCODE_LOAD_OFFSET:
-      // 32-bit guest loads can route through MMIOAwareLoad.
-      return instr->dest && instr->dest->type == INT32_TYPE;
+      return volatile_clobber::LoadStore32ClobbersVolatileGprs(
+          instr->dest && instr->dest->type == INT32_TYPE, instr->flags,
+          cvars::a64_precise_load_clobber, cvars::emit_inline_mmio_checks);
     case OPCODE_STORE:
-      // 32-bit guest stores can route through MMIOAwareStore.
-      return instr->src2.value && instr->src2.value->type == INT32_TYPE;
+      return volatile_clobber::LoadStore32ClobbersVolatileGprs(
+          instr->src2.value && instr->src2.value->type == INT32_TYPE,
+          instr->flags, cvars::a64_precise_load_clobber,
+          cvars::emit_inline_mmio_checks);
     case OPCODE_STORE_OFFSET:
-      return instr->src3.value && instr->src3.value->type == INT32_TYPE;
+      return volatile_clobber::LoadStore32ClobbersVolatileGprs(
+          instr->src3.value && instr->src3.value->type == INT32_TYPE,
+          instr->flags, cvars::a64_precise_load_clobber,
+          cvars::emit_inline_mmio_checks);
     default:
       return false;
   }
@@ -494,11 +555,18 @@ bool RegisterAllocationPass::TryAllocateRegister(Value* value) {
   if (vol_mask && allow_volatile) {
     // Prefer caller-saved volatile GPRs for short non-call intervals so
     // callee-saved GPRs remain available for call-crossing values.
-    if (xe::bit_scan_forward(avail & vol_mask, &first_unused) ||
-        xe::bit_scan_forward(avail & ~vol_mask, &first_unused)) {
+    const bool got_vol = xe::bit_scan_forward(avail & vol_mask, &first_unused);
+    if (got_vol || xe::bit_scan_forward(avail & ~vol_mask, &first_unused)) {
       value->reg.set = usage_set->set;
       value->reg.index = first_unused;
       MarkRegUsed(value->reg, value, value->use_head);
+      if (cvars::a64_log_ra_stats && usage_set == usage_sets_.int_set) {
+        if (got_vol) {
+          g_ra_stats.gpr_vol_allocs.fetch_add(1, std::memory_order_relaxed);
+        } else {
+          g_ra_stats.gpr_callee_allocs.fetch_add(1, std::memory_order_relaxed);
+        }
+      }
       return true;
     }
     return false;
@@ -509,6 +577,9 @@ bool RegisterAllocationPass::TryAllocateRegister(Value* value) {
     value->reg.set = usage_set->set;
     value->reg.index = first_unused;
     MarkRegUsed(value->reg, value, value->use_head);
+    if (cvars::a64_log_ra_stats && usage_set == usage_sets_.int_set) {
+      g_ra_stats.gpr_callee_allocs.fetch_add(1, std::memory_order_relaxed);
+    }
     return true;
   }
 
@@ -734,6 +805,14 @@ bool RegisterAllocationPass::SpillOneRegister(HIRBuilder* builder, Block* block,
 
   // Update tracking.
   MarkRegAvailable(reg);
+
+  if (cvars::a64_log_ra_stats && usage_set == usage_sets_.int_set) {
+    if (rematerialize) {
+      g_ra_stats.gpr_remats.fetch_add(1, std::memory_order_relaxed);
+    } else {
+      g_ra_stats.gpr_spills.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
 
   return true;
 }
