@@ -326,20 +326,36 @@ static const Quirk kQuirks[] = {
     {0x4D530AA4, "vulkan_msaa_4x_as_2x2", false,
      "native hardware 4x MSAA avoids 2x2 fragment cost on Mali",
      IsArmMaliProprietaryDriver},
-    // Need for Speed: Most Wanted (2005, 454107D9): 4x MSAA color passes were
-    // stored as real 4x images and resolved with compute shaders on the
-    // Xclipse 530. Native render-to-single-sampled keeps the AFBC/DCC storage
-    // at 1x while rasterizing 4x natively; the 1280x256 color resolve dropped
-    // 2.32 -> 0.68 ms/fr and the 1280x256 passes 13.9 -> 2.7 ms/fr in the same
-    // race (RADV v1.9.5, 2026-12-12), with the same image.
-    {0x454107D9, "vulkan_msaa_render_to_single_sampled", true,
-     "native MSAA render-to-single-sampled on Xclipse", IsMesaRadvDriver},
+    // Need for Speed: Most Wanted (2005, 454107D9): on Mesa RADV / Xclipse
+    // (IMR RDNA2), VK_EXT_multisampled_render_to_single_sampled is software-
+    // emulated per render pass (+127 ms CPU replay / +51 ms GPU on 47+
+    // 1280x256 passes). Single-sample MSAA storage preserves full DCC with
+    // zero per-pass MSAA resolve overhead; depth texture-only avoids writing
+    // 1600x1600 shadow depth resolves to guest RAM while keeping UMA readbacks
+    // enabled for the small CPU-read buffers (~7-9 KB/frame).
+    {0x454107D9, "vulkan_msaa_single_sample_storage", true,
+     "single-sample storage for 4x MSAA targets with full DCC on Xclipse",
+     IsMesaRadvDriver},
+    {0x454107D9, "vulkan_direct_host_resolve_texture_only", true,
+     "1600x1600 shadow depth resolves stay in promoted textures on Xclipse",
+     IsMesaRadvDriver},
+    {0x454107D9, "alu_round_toward_zero", false,
+     "vertex math with the host's rounding", IsMesaRadvDriver},
+    {0x454107D9, "spirv_vs_relaxed_math", int64_t(1),
+     "no SM3 zero-multiply emulation in vertex shaders", IsMesaRadvDriver},
+    {0x454107D9, "spirv_ps_relaxed_math", int64_t(9),
+     "relaxed math + FMA in pixel shaders", IsMesaRadvDriver},
+    {0x454107D9, "spirv_texture_implicit_lod", true,
+     "2D texture fetches with the host's LOD", IsMesaRadvDriver},
+    {0x454107D9, "spirv_ps_relaxed_precision", int64_t(2),
+     "selective FP16 RelaxedPrecision for pure color/lighting PS math",
+     IsMesaRadvDriver},
     // Gears of War 1 (Unreal Engine 3): measured on Samsung Exynos 1480 /
     // Xclipse 530 (RADV v1.9.5, 2026-12-12) — eliminates 107 HW occlusion
-    // queries, 20 unused UMA readbacks, and texcopy overhead, plus halves 7e3
-    // HDR and 2x MSAA bandwidth on RADV/Xclipse (~21 -> 26-30 fps in Act 1).
-    // Note: never enable vulkan_resolve_compute_64x1, vulkan_in_pass_resolve,
-    // or merge_tiling_bands on RADV/Xclipse (verified +12.3 ms/fr regression).
+    // queries, 20 unused UMA readbacks, and halves 7e3 HDR and 2x MSAA
+    // bandwidth on RADV/Xclipse (exact RADV defaults live in
+    // kHostExactDefaults below). Never enable vulkan_resolve_compute_64x1,
+    // vulkan_in_pass_resolve, merge_tiling_bands, or wave32 on Xclipse 530.
     {0x4D5307D5, "alu_round_toward_zero", false,
      "vertex math with the host's rounding"},
     {0x4D5307D5, "spirv_vs_relaxed_math", int64_t(1),
@@ -348,31 +364,10 @@ static const Quirk kQuirks[] = {
      "relaxed math + FMA in pixel shaders"},
     {0x4D5307D5, "spirv_texture_implicit_lod", true,
      "2D texture fetches with the host's LOD"},
-    {0x4D5307D5, "spirv_structured_forward_jumps", true,
-     "structured forward jumps in SPIR-V"},
-    {0x4D5307D5, "vulkan_spirv_structured_forward_cf", true,
-     "structured forward control flow in Vulkan SPIR-V"},
-    {0x4D5307D5, "vulkan_skip_aniso_without_mipmaps", true,
-     "skip anisotropic filtering on single-mip textures"},
     {0x4D5307D5, "occlusion_query", "fake",
      "skip 107 HW occlusion queries + CopyQueryPoolResults per frame"},
     {0x4D5307D5, "readback_resolve", "none",
      "skip unused UMA resolve readbacks per frame"},
-    {0x4D5307D5, "texture_partial_reload", true,
-     "reload only modified texture ranges"},
-    {0x4D5307D5, "skip_overwritten_transfers_cutout", true,
-     "skip EDRAM transfer regions overwritten by draws"},
-    {0x4D5307D5, "transfer_cleared_sources_as_clears", true,
-     "emit clears instead of EDRAM transfers from cleared sources"},
-    {0x4D5307D5, "vulkan_skip_unused_stencil_resolve", true,
-     "skip stencil fetch in depth resolves when stencil is 0"},
-    {0x4D5307D5, "vulkan_resolve_clear_in_guest_pass", true,
-     "fold resolve clears into guest render pass"},
-    {0x4D5307D5, "vulkan_tight_render_area", true,
-     "tighten Vulkan renderArea to draw bounds"},
-    {0x4D5307D5, "vulkan_texture_load_to_image", true,
-     "untile textures directly into images without texcopy",
-     IsMesaRadvDriver},
     {0x4D5307D5, "render_target_7e3_as_r11g11b10", true,
      "32 bpp B10G11R11 for 7e3 HDR scene color on Xclipse",
      IsMesaRadvDriver},
@@ -382,15 +377,6 @@ static const Quirk kQuirks[] = {
     {0x4D5307D5, "vulkan_direct_host_resolve_texture_only", true,
      "depth resolves stay in promoted textures instead of a guest RAM copy "
      "(readback_resolve is none for this title)",
-     IsMesaRadvDriver},
-    {0x4D5307D5, "vulkan_direct_host_resolve_format_alias", true,
-     "bit-exact pack-format override converts aliased color resolves directly "
-     "without EDRAM dump (A/B -0.41 ms/fr resolve, -1.06 ms N/D, identical)",
-     IsMesaRadvDriver},
-    {0x4D5307D5, "vulkan_direct_host_resolve_depth_owned_rects", true,
-     "drop stale aliased color padding tiles from depth resolves when depth "
-     "tiles are owned (A/B -1.72 ms/fr: -0.56 ms resolve, texload k_24_8 "
-     "1.15 -> 0.00 ms, identical)",
      IsMesaRadvDriver},
     {0x4D5307D5, "vulkan_direct_host_resolve_color_texture_only", true,
      "color resolves stay in promoted textures without guest RAM copy "
@@ -778,6 +764,59 @@ static const Quirk kQuirks[] = {
      "4x draws with simple pixel shaders into the 1x surface"},
 };
 
+// Mathematically exact, host-driver-scoped GPU optimizations applied to ALL
+// titles on matching drivers unless overridden by global config, per-game
+// config, or a title-specific quirk in kQuirks.
+static const Quirk kHostExactDefaults[] = {
+    {0, "vulkan_spirv_structured_forward_cf", true,
+     "structured forward control flow in Vulkan SPIR-V on RADV/Xclipse",
+     IsMesaRadvDriver},
+    {0, "vulkan_skip_aniso_without_mipmaps", true,
+     "skip anisotropic filtering on single-mip textures on RADV/Xclipse",
+     IsMesaRadvDriver},
+    {0, "texture_partial_reload", true,
+     "reload only dirty texture mip/layer ranges on RADV/Xclipse",
+     IsMesaRadvDriver},
+    {0, "transfer_cleared_sources_as_clears", true,
+     "emit clears instead of EDRAM transfers from cleared sources on RADV",
+     IsMesaRadvDriver},
+    {0, "vulkan_skip_unused_stencil_resolve", true,
+     "skip stencil fetch in depth resolves when stencil is unused on RADV",
+     IsMesaRadvDriver},
+    {0, "vulkan_resolve_clear_in_guest_pass", true,
+     "fold resolve clears into guest render pass on RADV/Xclipse",
+     IsMesaRadvDriver},
+    {0, "vulkan_texture_load_to_image", true,
+     "untile textures directly into images without staging texcopy on RADV",
+     IsMesaRadvDriver},
+    {0, "vulkan_direct_host_resolve_format_alias", true,
+     "bit-exact pack-format override avoids EDRAM dump on aliased color "
+     "resolves on RADV/Xclipse",
+     IsMesaRadvDriver},
+    {0, "vulkan_direct_host_resolve_depth_owned_rects", true,
+     "drop stale aliased color padding tiles from owned depth resolves on RADV",
+     IsMesaRadvDriver},
+};
+
+static bool CanApplyHostDefault(
+    const Quirk& quirk, const std::unordered_set<std::string>& user_keys) {
+  if (!cvar::ConfigVars || user_keys.count(quirk.cvar) > 0) {
+    return false;
+  }
+  auto it = cvar::ConfigVars->find(quirk.cvar);
+  if (it == cvar::ConfigVars->end()) {
+    return false;
+  }
+  const auto* config_var = static_cast<const cvar::IConfigVar*>(it->second);
+  // Respect any title quirk already applied in Apply(title_id) and any
+  // non-default global/CLI value explicitly chosen by the user.
+  if (config_var->from_game_config() ||
+      config_var->effective_value() != config_var->default_value()) {
+    return false;
+  }
+  return true;
+}
+
 // Same path/priority as a per-game config file.
 static bool ApplyOne(const Quirk& quirk) {
   if (!cvar::ConfigVars) {
@@ -852,10 +891,20 @@ size_t ApplyDeferredHostQuirks() {
     title_id = g_active_quirk_title_id;
     user_keys = UserGameConfigKeys();
   }
-  if (!title_id) {
-    return 0;
-  }
   size_t applied = 0;
+  for (const auto& quirk : kHostExactDefaults) {
+    if (!CanApplyHostDefault(quirk, user_keys)) {
+      continue;
+    }
+    if (ApplyOne(quirk)) {
+      XELOGI("Host exact default for {:08X}: {} ({})", title_id, quirk.cvar,
+             quirk.note);
+      ++applied;
+    }
+  }
+  if (!title_id) {
+    return applied;
+  }
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id || !quirk.host_condition) {
       continue;

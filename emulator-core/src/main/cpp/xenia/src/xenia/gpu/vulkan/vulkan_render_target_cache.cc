@@ -1614,6 +1614,13 @@ bool VulkanRenderTargetCache::Initialize(uint32_t shared_memory_binding_count) {
       device_properties.multisampledRenderToSingleSampled;
   msaa_render_to_single_sampled_ =
       msaa_render_to_single_sampled_available;
+  if (msaa_render_to_single_sampled_ &&
+      device_properties.driverID == VK_DRIVER_ID_MESA_RADV) {
+    XELOGW("VulkanRenderTargetCache: VK_EXT_multisampled_render_to_single_"
+           "sampled is software-emulated per render pass on Mesa RADV (IMR) "
+           "and can severely regress CPU/GPU time; prefer "
+           "vulkan_msaa_single_sample_storage");
+  }
   msaa_single_sample_storage_ =
       (cvars::vulkan_msaa_single_sample_storage ||
        msaa_render_to_single_sampled_) &&
