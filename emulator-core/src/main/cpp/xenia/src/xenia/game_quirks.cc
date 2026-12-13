@@ -82,9 +82,18 @@ std::mutex& QuirkStateMutex() {
   return mutex;
 }
 uint32_t g_active_quirk_title_id = 0;
+GameEngine g_detected_engine = GameEngine::kUnknown;
 std::unordered_set<std::string>& UserGameConfigKeys() {
   static std::unordered_set<std::string> keys;
   return keys;
+}
+std::unordered_set<std::string>& TitleQuirkKeys() {
+  static std::unordered_set<std::string> keys;
+  return keys;
+}
+std::unordered_set<uint8_t>& AppliedEngineProfiles() {
+  static std::unordered_set<uint8_t> applied;
+  return applied;
 }
 
 }  // namespace
@@ -774,9 +783,12 @@ static const Quirk kQuirks[] = {
      "keeps steady 5.33 ms audio cadence during AppChooser relaunch"},
 };
 
-// Reusable per-engine quirk profiles (applied before title-specific kQuirks so
-// a title can still refine individual keys, and before per-game .config.toml
-// files so user overrides always win).
+// Layer 2 — Reusable per-engine quirk profiles.
+// Applied either early via fallback Title ID list (before Vulkan RT cache init)
+// or dynamically via .xex / GAME:\ auto-detection (ApplyDetectedEngine).
+// Strictly obeys Layer 4 (user per-game config) > Layer 3 (kQuirks Title ID)
+// > Layer 2 (kEngineProfiles) > Layer 1 (kHostExactDefaults).
+// Engine profiles never touch resolution, VSync, framerate limit, or driver.
 struct EngineQuirkEntry {
   const char* cvar;
   QuirkValue value;
@@ -785,14 +797,14 @@ struct EngineQuirkEntry {
 };
 
 struct EngineProfile {
-  const char* name;
-  const uint32_t* titles;
-  size_t title_count;
+  GameEngine engine;
+  const uint32_t* fallback_titles;
+  size_t fallback_title_count;
   const EngineQuirkEntry* quirks;
   size_t quirk_count;
 };
 
-// Valve Source Engine titles:
+// Valve Source Engine:
 // - VGUI resolves small (< 64 KB) glyph textures and reads them back on CPU
 //   immediately; readback_resolve="fast" avoids garbled text ("PFPPPIPPP" in
 //   Portal, unreadable HUD in Left 4 Dead, dfdx047/Xenolith Guard D1).
@@ -825,24 +837,75 @@ static const EngineQuirkEntry kSourceEngineQuirks[] = {
      "Source Engine decals/transparencies require real alpha-to-coverage"},
 };
 
+// Unreal Engine 3 / CryEngine conservative shader defaults:
+// Only universally safe vertex/fetch optimizations (exact for finite operands);
+// aggressive per-title cuts (7e3, readback_resolve=none, VRS, MSAA1x) belong
+// exclusively in Layer 3 (kQuirks) after hardware visual verification.
+static const EngineQuirkEntry kSafeVsAndLodQuirks[] = {
+    {"alu_round_toward_zero", false,
+     "vertex math with host rounding (engine-safe default)"},
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "no SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
+    {"spirv_texture_implicit_lod", true,
+     "2D texture fetches with host implicit LOD"},
+};
+
+static const EngineQuirkEntry kConservativeLodQuirks[] = {
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "no SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
+    {"spirv_texture_implicit_lod", true,
+     "2D texture fetches with host implicit LOD"},
+};
+
+// XNA Framework compatibility guard against aggressive global presets.
+static const EngineQuirkEntry kXnaEngineQuirks[] = {
+    {"render_target_7e3_as_r11g11b10", false,
+     "XNA titles require full 7e3 render target format and alpha"},
+    {"spirv_ps_relaxed_math", int64_t(0),
+     "XNA shaders keep exact SM3 pixel shader math"},
+    {"vulkan_msaa_single_sample_storage", false,
+     "XNA titles keep native MSAA sample storage"},
+};
+
 static const EngineProfile kEngineProfiles[] = {
-    {"Source Engine", kSourceEngineTitles, std::size(kSourceEngineTitles),
+    {GameEngine::kSource, kSourceEngineTitles, std::size(kSourceEngineTitles),
      kSourceEngineQuirks, std::size(kSourceEngineQuirks)},
+    {GameEngine::kUnrealEngine3, nullptr, 0, kSafeVsAndLodQuirks,
+     std::size(kSafeVsAndLodQuirks)},
+    {GameEngine::kXna, nullptr, 0, kXnaEngineQuirks,
+     std::size(kXnaEngineQuirks)},
+    {GameEngine::kUnity, nullptr, 0, kConservativeLodQuirks,
+     std::size(kConservativeLodQuirks)},
+    {GameEngine::kMtFramework, nullptr, 0, kConservativeLodQuirks,
+     std::size(kConservativeLodQuirks)},
+    {GameEngine::kCryEngine, nullptr, 0, kSafeVsAndLodQuirks,
+     std::size(kSafeVsAndLodQuirks)},
+    {GameEngine::kRage, nullptr, 0, kConservativeLodQuirks,
+     std::size(kConservativeLodQuirks)},
 };
 
 static bool EngineProfileMatchesTitle(const EngineProfile& profile,
                                       uint32_t title_id) {
-  for (size_t i = 0; i < profile.title_count; ++i) {
-    if (profile.titles[i] == title_id) {
+  for (size_t i = 0; i < profile.fallback_title_count; ++i) {
+    if (profile.fallback_titles[i] == title_id) {
       return true;
     }
   }
   return false;
 }
 
-// Mathematically exact, host-driver-scoped GPU optimizations applied to ALL
-// titles on matching drivers unless overridden by global config, per-game
-// config, or a title-specific quirk in kQuirks.
+static const EngineProfile* FindEngineProfile(GameEngine engine) {
+  for (const auto& profile : kEngineProfiles) {
+    if (profile.engine == engine) {
+      return &profile;
+    }
+  }
+  return nullptr;
+}
+
+// Layer 1 — Mathematically exact, host-driver-scoped GPU optimizations applied
+// to ALL titles on matching drivers unless overridden by global config,
+// Layer 2 (engine profile), Layer 3 (Title ID quirk), or Layer 4 (user config).
 static const Quirk kHostExactDefaults[] = {
     {0, "vulkan_spirv_structured_forward_cf", true,
      "structured forward control flow in Vulkan SPIR-V on RADV/Xclipse",
@@ -884,8 +947,8 @@ static bool CanApplyHostDefault(
     return false;
   }
   const auto* config_var = static_cast<const cvar::IConfigVar*>(it->second);
-  // Respect any title quirk already applied in Apply(title_id) and any
-  // non-default global/CLI value explicitly chosen by the user.
+  // Respect any higher layer already applied and any non-default global/CLI
+  // value explicitly chosen by the user.
   if (config_var->from_game_config() ||
       config_var->effective_value() != config_var->default_value()) {
     return false;
@@ -931,33 +994,66 @@ static bool ApplyOne(const Quirk& quirk) {
   return true;
 }
 
+// Shared Layer-2 applicator used by early Title-ID fallback, deferred host
+// re-evaluation, and dynamic .xex auto-detection.
+static size_t ApplyEngineProfileEntries(
+    const EngineProfile& profile, uint32_t title_id, bool host_only,
+    const std::unordered_set<std::string>& protected_keys,
+    const char* log_prefix) {
+  size_t applied = 0;
+  for (size_t i = 0; i < profile.quirk_count; ++i) {
+    const auto& entry = profile.quirks[i];
+    if (host_only && !entry.host_condition) {
+      continue;
+    }
+    if (protected_keys.count(entry.cvar) > 0) {
+      continue;
+    }
+    Quirk q{title_id, entry.cvar, entry.value, entry.note,
+            entry.host_condition};
+    if (ApplyOne(q)) {
+      XELOGI("{} ({}) for {:08X}: {} ({})", log_prefix,
+             GameEngineName(profile.engine), title_id, q.cvar, q.note);
+      ++applied;
+    }
+  }
+  return applied;
+}
+
 size_t Apply(uint32_t title_id) {
   {
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
     g_active_quirk_title_id = title_id;
+    g_detected_engine = GameEngine::kUnknown;
     UserGameConfigKeys().clear();
+    TitleQuirkKeys().clear();
+    AppliedEngineProfiles().clear();
   }
   size_t applied = 0;
+  const std::unordered_set<std::string> no_protected_keys;
+  // Layer 2 (pre-Vulkan Title ID fallback so startup-only RT cvars apply early).
   for (const auto& profile : kEngineProfiles) {
     if (!EngineProfileMatchesTitle(profile, title_id)) {
       continue;
     }
-    for (size_t i = 0; i < profile.quirk_count; ++i) {
-      const auto& entry = profile.quirks[i];
-      Quirk q{title_id, entry.cvar, entry.value, entry.note,
-              entry.host_condition};
-      if (ApplyOne(q)) {
-        XELOGI("Engine quirk ({}) for {:08X}: {} ({})", profile.name, title_id,
-               q.cvar, q.note);
-        ++applied;
-      }
+    applied += ApplyEngineProfileEntries(profile, title_id, /*host_only=*/false,
+                                         no_protected_keys, "Engine quirk");
+    std::lock_guard<std::mutex> lock(QuirkStateMutex());
+    AppliedEngineProfiles().insert(static_cast<uint8_t>(profile.engine));
+    if (g_detected_engine == GameEngine::kUnknown) {
+      g_detected_engine = profile.engine;
     }
   }
+  // Layer 3 (Title ID exceptions — overrides Layer 2).
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id) {
       continue;
     }
     if (ApplyOne(quirk)) {
+      {
+        std::lock_guard<std::mutex> lock(QuirkStateMutex());
+        TitleQuirkKeys().insert(quirk.cvar);
+      }
       XELOGI("Game quirk for {:08X}: {} ({})", title_id, quirk.cvar,
              quirk.note);
       ++applied;
@@ -977,12 +1073,15 @@ void RecordUserGameConfigOverride(const char* cvar_name) {
 size_t ApplyDeferredHostQuirks() {
   uint32_t title_id = 0;
   std::unordered_set<std::string> user_keys;
+  std::unordered_set<std::string> title_keys;
   {
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
     title_id = g_active_quirk_title_id;
     user_keys = UserGameConfigKeys();
+    title_keys = TitleQuirkKeys();
   }
   size_t applied = 0;
+  // Layer 1 (Global / Hardware exact defaults).
   for (const auto& quirk : kHostExactDefaults) {
     if (!CanApplyHostDefault(quirk, user_keys)) {
       continue;
@@ -996,24 +1095,18 @@ size_t ApplyDeferredHostQuirks() {
   if (!title_id) {
     return applied;
   }
+  // Layer 2 (deferred host-conditioned engine quirks — never beat Layer 3/4).
+  std::unordered_set<std::string> engine_protected = user_keys;
+  engine_protected.insert(title_keys.begin(), title_keys.end());
   for (const auto& profile : kEngineProfiles) {
     if (!EngineProfileMatchesTitle(profile, title_id)) {
       continue;
     }
-    for (size_t i = 0; i < profile.quirk_count; ++i) {
-      const auto& entry = profile.quirks[i];
-      if (!entry.host_condition || user_keys.count(entry.cvar) > 0) {
-        continue;
-      }
-      Quirk q{title_id, entry.cvar, entry.value, entry.note,
-              entry.host_condition};
-      if (ApplyOne(q)) {
-        XELOGI("Deferred host engine quirk ({}) for {:08X}: {} ({})",
-               profile.name, title_id, q.cvar, q.note);
-        ++applied;
-      }
-    }
+    applied += ApplyEngineProfileEntries(profile, title_id, /*host_only=*/true,
+                                         engine_protected,
+                                         "Deferred host engine quirk");
   }
+  // Layer 3 (deferred host-conditioned Title ID quirks — never beat Layer 4).
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id || !quirk.host_condition) {
       continue;
@@ -1025,12 +1118,56 @@ size_t ApplyDeferredHostQuirks() {
       continue;
     }
     if (ApplyOne(quirk)) {
+      {
+        std::lock_guard<std::mutex> lock(QuirkStateMutex());
+        TitleQuirkKeys().insert(quirk.cvar);
+      }
       XELOGI("Deferred host game quirk for {:08X}: {} ({})", title_id,
              quirk.cvar, quirk.note);
       ++applied;
     }
   }
   return applied;
+}
+
+size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
+                           const char* reason) {
+  if (engine == GameEngine::kUnknown) {
+    return 0;
+  }
+  std::unordered_set<std::string> protected_keys;
+  bool already_applied = false;
+  {
+    std::lock_guard<std::mutex> lock(QuirkStateMutex());
+    g_detected_engine = engine;
+    already_applied =
+        AppliedEngineProfiles().count(static_cast<uint8_t>(engine)) > 0;
+    if (!already_applied) {
+      AppliedEngineProfiles().insert(static_cast<uint8_t>(engine));
+      protected_keys = UserGameConfigKeys();
+      protected_keys.insert(TitleQuirkKeys().begin(), TitleQuirkKeys().end());
+    }
+  }
+  if (already_applied) {
+    XELOGI("Engine detected for {:08X}: {} (via {}, profile already active)",
+           title_id, GameEngineName(engine), reason ? reason : "unknown");
+    return 0;
+  }
+  const EngineProfile* profile = FindEngineProfile(engine);
+  if (!profile) {
+    XELOGI("Engine detected for {:08X}: {} (via {}, no profile entries)",
+           title_id, GameEngineName(engine), reason ? reason : "unknown");
+    return 0;
+  }
+  XELOGI("Engine detected for {:08X}: {} (via {})", title_id,
+         GameEngineName(engine), reason ? reason : "unknown");
+  return ApplyEngineProfileEntries(*profile, title_id, /*host_only=*/false,
+                                   protected_keys, "Auto-detected engine quirk");
+}
+
+GameEngine GetDetectedEngine() {
+  std::lock_guard<std::mutex> lock(QuirkStateMutex());
+  return g_detected_engine;
 }
 
 }  // namespace game_quirks

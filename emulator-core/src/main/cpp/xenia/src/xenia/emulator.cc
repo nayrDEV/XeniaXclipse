@@ -58,6 +58,7 @@
 #include "xenia/cpu/jit_profile_file.h"
 #include "xenia/cpu/thread_state.h"
 #include "xenia/cpu/xex_module.h"
+#include "xenia/game_quirks.h"
 #include "xenia/gpu/command_processor.h"
 #include "xenia/gpu/graphics_system.h"
 #include "xenia/hid/input_driver.h"
@@ -218,6 +219,129 @@ void XsavLiveCallbackThunk(const char* raw_cmd) {
 void MarkPauseLiveCallbackThunk(const char* latched_mark) {
   if (Emulator* emu = g_active_xsav_emulator.load(std::memory_order_acquire)) {
     emu->EnqueueMarkPause(latched_mark);
+  }
+}
+
+game_quirks::EngineDetectionResult DetectEngineFromXexHeaders(
+    cpu::XexModule* xex_mod) {
+  if (!xex_mod) {
+    return {};
+  }
+  std::vector<std::string> owned_tokens;
+  if (const auto* imports = xex_mod->import_libraries()) {
+    for (const auto& lib : *imports) {
+      owned_tokens.push_back(lib.name);
+    }
+  }
+  xex2_opt_static_libraries* static_libs = nullptr;
+  if (xex_mod->GetOptHeader(XEX_HEADER_STATIC_LIBRARIES, &static_libs) &&
+      static_libs && static_libs->size > sizeof(uint32_t)) {
+    const size_t count = (static_libs->size - sizeof(uint32_t)) /
+                         sizeof(xex2_opt_static_library);
+    for (size_t i = 0; i < count; ++i) {
+      const char* raw_name = static_libs->libraries[i].name;
+      size_t len = 0;
+      while (len < sizeof(static_libs->libraries[i].name) &&
+             raw_name[len] != '\0') {
+        ++len;
+      }
+      if (len > 0) {
+        owned_tokens.emplace_back(raw_name, len);
+      }
+    }
+  }
+  xex2_opt_original_pe_name* pe_name = nullptr;
+  if (xex_mod->GetOptHeader(XEX_HEADER_ORIGINAL_PE_NAME, &pe_name) &&
+      pe_name && pe_name->size > sizeof(uint32_t)) {
+    size_t len = pe_name->size - sizeof(uint32_t);
+    while (len > 0 && pe_name->name[len - 1] == '\0') {
+      --len;
+    }
+    if (len > 0) {
+      owned_tokens.emplace_back(pe_name->name, len);
+    }
+  }
+  std::vector<std::string_view> views;
+  views.reserve(owned_tokens.size());
+  for (const auto& token : owned_tokens) {
+    views.emplace_back(token);
+  }
+  game_quirks::EngineProbeInput probe;
+  probe.tokens = views.data();
+  probe.token_count = views.size();
+  probe.token_source = "xex_headers";
+  return game_quirks::DetectEngine(probe);
+}
+
+game_quirks::EngineDetectionResult DetectEngineFromVfs(
+    vfs::VirtualFileSystem* file_system) {
+  if (!file_system) {
+    return {};
+  }
+  for (const auto& probe : game_quirks::kEngineVfsProbes) {
+    if (file_system->ResolvePath(probe.vfs_path) != nullptr) {
+      return {probe.engine, probe.vfs_path, "vfs"};
+    }
+  }
+  return {};
+}
+
+game_quirks::EngineDetectionResult DetectEngineFromPeSections(
+    cpu::XexModule* xex_mod, Memory* memory) {
+  if (!xex_mod || !memory) {
+    return {};
+  }
+  const uint32_t img_base = xex_mod->base_address();
+  const uint32_t img_size = img_base ? xex_mod->image_size() : 0;
+  const uint64_t img_end = uint64_t(img_base) + img_size;
+  constexpr const char* kSectionNames[] = {".rdata", ".data"};
+  game_quirks::BinaryRegionView regions[2];
+  size_t region_count = 0;
+  for (const char* sec_name : kSectionNames) {
+    const PESection* sec = xex_mod->GetPESection(sec_name);
+    if (!sec || sec->address < img_base || sec->size == 0) {
+      continue;
+    }
+    if (uint64_t(sec->address) + sec->size > img_end) {
+      continue;
+    }
+    const uint8_t* host_ptr = memory->TranslateVirtual(sec->address);
+    if (host_ptr) {
+      regions[region_count++] = {host_ptr, sec->size, sec_name};
+    }
+  }
+  if (region_count == 0) {
+    return {};
+  }
+  game_quirks::EngineProbeInput probe;
+  probe.regions = regions;
+  probe.region_count = region_count;
+  return game_quirks::DetectEngine(probe);
+}
+
+void DetectAndApplyEngineProfile(kernel::UserModule* module,
+                                 vfs::VirtualFileSystem* file_system,
+                                 Memory* memory, uint32_t title_id) {
+  if (!module) {
+    return;
+  }
+  auto* xex_mod = module->xex_module();
+  auto detected = DetectEngineFromXexHeaders(xex_mod);
+  if (!detected.detected()) {
+    detected = DetectEngineFromVfs(file_system);
+  }
+  if (!detected.detected()) {
+    detected = DetectEngineFromPeSections(xex_mod, memory);
+  }
+  if (!detected.detected()) {
+    return;
+  }
+  const std::string reason =
+      fmt::format("{}:{}", detected.source ? detected.source : "xex",
+                  detected.matched_token ? detected.matched_token : "?");
+  if (game_quirks::ApplyDetectedEngine(title_id, detected.engine,
+                                       reason.c_str()) > 0) {
+    xe::gpu::InvalidateConfigModeCaches();
   }
 }
 #if XE_PLATFORM_xendroid
@@ -4117,6 +4241,11 @@ X_STATUS Emulator::CompleteLaunch(const std::filesystem::path& path,
                                     (cache_name + ".header"));
     raw_partitions->set_cache_format_handler([this]() { EmptyTitleCache(); });
   }
+
+  // Layer 2 dynamic engine auto-detection from the loaded .xex / GAME:\ VFS
+  // before guest threads start (respects Layer 3 Title ID & Layer 4 User).
+  DetectAndApplyEngineProfile(module.get(), file_system_.get(), memory_.get(),
+                              title_id_.value_or(0));
 
   // Before guest threads exist; quirks + per-game config already applied.
   xe::threading::SetAutoResetEventHandoff(cvars::auto_reset_event_handoff);

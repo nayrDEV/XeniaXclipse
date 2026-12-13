@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "xenia/engine_detect.h"
+
 #if defined(__ANDROID__)
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -19,19 +21,36 @@
 namespace xe {
 namespace game_quirks {
 
-// Applies per-title cvar overrides at the game-config priority (above the
-// global config, below the title's own config file). Returns count applied.
+// 4-Layer Configuration Precedence Hierarchy (lowest -> highest):
+//   1. Global / Hardware exact defaults (kHostExactDefaults, driver-scoped)
+//   2. Engine Profile (kEngineProfiles, auto-detected via .xex/VFS + Title ID
+//      pre-Vulkan fallback)
+//   3. Per-Title Exceptions (kQuirks, Title ID specific)
+//   4. User Preferences (config/<TITLEID>.config.toml + global res/VSync/FPS)
+//
+// Applies Layer 2 (Title ID fallback) and Layer 3 (Title ID) cvar overrides at
+// game-config priority (below the title's own config file). Returns count applied.
 size_t Apply(uint32_t title_id);
 
 // Records that the active title's own per-game config file explicitly set
-// `cvar_name`, so deferred host-dependent quirks applied once Vulkan initializes
-// will never override the user's per-game file.
+// `cvar_name`, so neither Layer 1/2/3 nor deferred host-dependent quirks ever
+// override the user's per-game file.
 void RecordUserGameConfigOverride(const char* cvar_name);
 
-// Re-evaluates host-condition quirks for the active title once Vulkan driver
-// identity has been recorded, skipping any key set by the user's per-game
-// config file. Returns count applied.
+// Applies Layer 1 (host exact defaults) and re-evaluates host-condition quirks
+// for Layers 2/3 once Vulkan driver identity has been recorded, skipping any
+// key set by higher-precedence layers. Returns count applied.
 size_t ApplyDeferredHostQuirks();
+
+// Applies Layer 2 (Engine Profile) for an engine auto-detected from the loaded
+// .xex PE sections / headers / GAME:\ VFS before guest threads start. Never
+// overwrites Layer 3 (Title ID quirks) or Layer 4 (user per-game overrides).
+// Returns count of newly applied cvars.
+size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
+                           const char* reason);
+
+// Returns the engine detected for the active title (or GameEngine::kUnknown).
+GameEngine GetDetectedEngine();
 
 enum class RecordedVulkanDriverKind : uint32_t {
   kUnknown = 0,

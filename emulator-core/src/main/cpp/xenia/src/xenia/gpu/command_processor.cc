@@ -731,7 +731,7 @@ void CommandProcessor::SetReadbackResolveMode(ReadbackResolveMode mode,
 }
 
 void CommandProcessor::SetZPDMode(ZPDMode mode) {
-  if (cached_zpd_mode_ == mode) {
+  if (GetZPDMode() == mode) {
     return;
   }
   // Close any active query segment before the mode changes so that a

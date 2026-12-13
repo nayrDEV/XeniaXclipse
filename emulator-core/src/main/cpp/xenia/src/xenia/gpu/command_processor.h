@@ -87,6 +87,8 @@ void SaveGPUSetting(GPUSetting setting, uint64_t value);
 bool GetGPUSetting(GPUSetting setting);
 bool IsMemexportAwaited(bool used_vertex, bool used_pixel);
 ReadbackResolveMode GetReadbackResolveMode();
+ZPDMode GetZPDMode();
+void InvalidateConfigModeCaches();
 
 // Shared pool capacity for D3D12 and Vulkan.
 constexpr uint32_t kZPDQueryPoolCapacity = 8192;
@@ -356,8 +358,9 @@ class CommandProcessor {
   // choice); run-time debug overrides pass false.
   void SetReadbackResolveMode(ReadbackResolveMode mode, bool persist = true);
 
-  // Get cached ZPD mode (avoids string parsing every frame).
-  ZPDMode GetZPDMode() const { return cached_zpd_mode_; }
+  // Get cached ZPD mode (avoids string parsing every frame; shares atomic
+  // cache invalidated by InvalidateConfigModeCaches).
+  ZPDMode GetZPDMode() const { return xe::gpu::GetZPDMode(); }
   // Set ZPD mode (updates both cvar and cached value).
   void SetZPDMode(ZPDMode mode);
 

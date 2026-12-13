@@ -7696,8 +7696,9 @@ VkFormat VulkanRenderTargetCache::GetColorVulkanFormat(
     case xenos::ColorRenderTargetFormat::k_2_10_10_10_AS_10_10_10_10:
       return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
     case xenos::ColorRenderTargetFormat::k_2_10_10_10_FLOAT:
-      return color_7e3_as_r11g11b10_ ? VK_FORMAT_B10G11R11_UFLOAT_PACK32
-                                     : VK_FORMAT_R16G16B16A16_SFLOAT;
+      return (color_7e3_as_r11g11b10_ && cvars::render_target_7e3_as_r11g11b10)
+                 ? VK_FORMAT_B10G11R11_UFLOAT_PACK32
+                 : VK_FORMAT_R16G16B16A16_SFLOAT;
     case xenos::ColorRenderTargetFormat::k_2_10_10_10_FLOAT_AS_16_16_16_16:
       return VK_FORMAT_R16G16B16A16_SFLOAT;
     case xenos::ColorRenderTargetFormat::k_16_16:
