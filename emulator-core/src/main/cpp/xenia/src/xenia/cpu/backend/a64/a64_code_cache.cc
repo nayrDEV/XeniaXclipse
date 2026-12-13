@@ -29,10 +29,12 @@
 #include <cstring>
 #endif
 
-DEFINE_bool(a64_perf_map, true,
+DEFINE_bool(a64_perf_map, false,
             "Write a simpleperf/perf 'generic JIT symbols' map file "
             "(perf-<pid>.map) mapping generated code to guest function "
-            "names, so profilers can attribute JIT samples.",
+            "names, so profilers can attribute JIT samples. Off by default "
+            "to avoid per-function file I/O overhead in Release; overridable "
+            "on Android via debug.xendroid.a64_perf_map=0|1.",
             "CPU");
 
 DEFINE_bool(a64_align_hot_code, true,
@@ -105,7 +107,13 @@ void A64CodeCache::OnCodePlaced(uint32_t guest_address,
     std::fprintf(perf_map_file_, "0x%" PRIx64 " 0x%zx a64_host_code\n",
                  address, code_size);
   }
-  std::fflush(perf_map_file_);
+  // Batch flushes instead of flushing on every compiled function (~128x fewer
+  // write() syscalls under perf_map_mutex_ while keeping symbols fresh for
+  // live simpleperf attaches).
+  static uint32_t perf_map_entries_since_flush = 0;
+  if ((++perf_map_entries_since_flush & 127u) == 0u) {
+    std::fflush(perf_map_file_);
+  }
 #endif
 }
 

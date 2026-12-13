@@ -1779,9 +1779,8 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
     case InlineHleSyncKind::kRtlTryEnterCriticalSection: {
       const bool is_try =
           kind == InlineHleSyncKind::kRtlTryEnterCriticalSection;
-      Label cas_retry;
+      const bool use_lse = IsFeatureEnabled(kA64EmitLSE);
       Label check_recursive;
-      Label rec_retry;
       Label contended;
 
       ldr(w0, ptr(x20, r3_off));
@@ -1795,12 +1794,20 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
 
       add(x14, x2, kRtlCsLockCountOffset);
       mov(w15, static_cast<uint32_t>(-1));
-      L(cas_retry);
-      ldaxr(w16, ptr(x14));
-      cmp(w16, w15);
-      b_near(NE, check_recursive);
-      stlxr(w17, wzr, ptr(x14));
-      cbnz_near(w17, cas_retry);
+      if (use_lse) {
+        mov(w16, w15);
+        casal(w16, wzr, ptr(x14));
+        cmp(w16, w15);
+        b_near(NE, check_recursive);
+      } else {
+        Label cas_retry;
+        L(cas_retry);
+        ldaxr(w16, ptr(x14));
+        cmp(w16, w15);
+        b_near(NE, check_recursive);
+        stlxr(w17, wzr, ptr(x14));
+        cbnz_near(w17, cas_retry);
+      }
 
       mov(w16, 0x01000000u);
       str(w16, ptr(x2, kRtlCsRecursionCountOffset));
@@ -1812,16 +1819,24 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
       b(done);
 
       L(check_recursive);
-      clrex(15);
+      if (!use_lse) {
+        clrex(15);
+      }
       ldr(w16, ptr(x2, kRtlCsOwningThreadOffset));
       cmp(w16, w4);
       b_near(NE, is_try ? contended : slow);
 
-      L(rec_retry);
-      ldaxr(w16, ptr(x14));
-      add(w16, w16, 1);
-      stlxr(w17, w16, ptr(x14));
-      cbnz_near(w17, rec_retry);
+      if (use_lse) {
+        mov(w16, 1);
+        ldaddal(w16, w17, ptr(x14));
+      } else {
+        Label rec_retry;
+        L(rec_retry);
+        ldaxr(w16, ptr(x14));
+        add(w16, w16, 1);
+        stlxr(w17, w16, ptr(x14));
+        cbnz_near(w17, rec_retry);
+      }
       ldr(w16, ptr(x2, kRtlCsRecursionCountOffset));
       rev(w16, w16);
       add(w16, w16, 1);
@@ -1841,9 +1856,8 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
       break;
     }
     case InlineHleSyncKind::kRtlLeaveCriticalSection: {
+      const bool use_lse = IsFeatureEnabled(kA64EmitLSE);
       Label recursive_leave;
-      Label dec_retry;
-      Label rec_dec_retry;
 
       ldr(w0, ptr(x20, r3_off));
       emit_guest_ptr_guard(w0, true, slow);
@@ -1866,13 +1880,22 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
 
       str(wzr, ptr(x2, kRtlCsRecursionCountOffset));
       str(wzr, ptr(x2, kRtlCsOwningThreadOffset));
-      L(dec_retry);
-      ldaxr(w15, ptr(x14));
-      sub(w15, w15, 1);
-      stlxr(w17, w15, ptr(x14));
-      cbnz_near(w17, dec_retry);
-      cmn(w15, 1);
-      b_near(EQ, done);
+      if (use_lse) {
+        mov(w16, static_cast<uint32_t>(-1));
+        ldaddal(w16, w15, ptr(x14));
+        // Uncontended acquire sets lock_count to 0; decrement to -1 means old
+        // lock_count was 0 (no waiters to wake).
+        cbz_near(w15, done);
+      } else {
+        Label dec_retry;
+        L(dec_retry);
+        ldaxr(w15, ptr(x14));
+        sub(w15, w15, 1);
+        stlxr(w17, w15, ptr(x14));
+        cbnz_near(w17, dec_retry);
+        cmn(w15, 1);
+        b_near(EQ, done);
+      }
 
       emit_fallback_call(reinterpret_cast<void*>(wake_fn));
       b(done);
@@ -1884,18 +1907,24 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
       sub(w15, w15, 1);
       rev(w15, w15);
       str(w15, ptr(x2, kRtlCsRecursionCountOffset));
-      L(rec_dec_retry);
-      ldaxr(w15, ptr(x14));
-      sub(w15, w15, 1);
-      stlxr(w17, w15, ptr(x14));
-      cbnz_near(w17, rec_dec_retry);
+      if (use_lse) {
+        mov(w16, static_cast<uint32_t>(-1));
+        ldaddal(w16, w17, ptr(x14));
+      } else {
+        Label rec_dec_retry;
+        L(rec_dec_retry);
+        ldaxr(w15, ptr(x14));
+        sub(w15, w15, 1);
+        stlxr(w17, w15, ptr(x14));
+        cbnz_near(w17, rec_dec_retry);
+      }
       b(done);
       break;
     }
     case InlineHleSyncKind::kKeAcquireSpinLockAtRaisedIrql:
     case InlineHleSyncKind::kKfAcquireSpinLock: {
       const bool change_irql = kind == InlineHleSyncKind::kKfAcquireSpinLock;
-      Label spin_retry;
+      const bool use_lse = IsFeatureEnabled(kA64EmitLSE);
       Label spin_contended;
 
       ldr(w0, ptr(x20, r3_off));
@@ -1910,11 +1939,18 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
         b_near(HI, slow);
       }
       rev(w14, w1);
-      L(spin_retry);
-      ldaxr(w15, ptr(x2));
-      cbnz_near(w15, spin_contended);
-      stlxr(w17, w14, ptr(x2));
-      cbnz_near(w17, spin_retry);
+      if (use_lse) {
+        mov(w15, wzr);
+        casal(w15, w14, ptr(x2));
+        cbnz_near(w15, spin_contended);
+      } else {
+        Label spin_retry;
+        L(spin_retry);
+        ldaxr(w15, ptr(x2));
+        cbnz_near(w15, spin_contended);
+        stlxr(w17, w14, ptr(x2));
+        cbnz_near(w17, spin_retry);
+      }
 
       if (change_irql) {
         mov(w16, 2);
@@ -1924,7 +1960,9 @@ bool A64Emitter::TryEmitInlineHleSync(const GuestFunction* extern_function,
       b(done);
 
       L(spin_contended);
-      clrex(15);
+      if (!use_lse) {
+        clrex(15);
+      }
       break;
     }
     case InlineHleSyncKind::kKeReleaseSpinLockFromRaisedIrql:

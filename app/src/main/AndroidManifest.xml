@@ -26,6 +26,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.XeniaXclipse">
 
+        <profileable
+            android:enabled="true"
+            android:shell="true" />
+
         <activity
             android:name=".ui.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"

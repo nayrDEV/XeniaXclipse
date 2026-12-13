@@ -74,6 +74,7 @@ DECLARE_bool(a64_dynamic_return_site_helper);
 DECLARE_bool(a64_tail_branch_no_stackpoint);
 DECLARE_bool(a64_precise_load_clobber);
 DECLARE_bool(a64_log_ra_stats);
+DECLARE_bool(a64_perf_map);
 
 DECLARE_bool(record_mmio_access_exceptions);
 
@@ -2965,6 +2966,8 @@ bool A64Backend::Initialize(Processor* processor) {
                            "a64_precise_load_clobber");
     apply_strict_bool_prop("debug.xendroid.a64_ra_stats",
                            cvars::a64_log_ra_stats, "a64_log_ra_stats");
+    apply_strict_bool_prop("debug.xendroid.a64_perf_map", cvars::a64_perf_map,
+                           "a64_perf_map");
   }
 #endif
 
