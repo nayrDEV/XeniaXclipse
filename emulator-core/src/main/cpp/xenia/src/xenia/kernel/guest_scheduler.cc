@@ -167,6 +167,12 @@ const char* GetCachedGuestIoNiceOverrideProp() {
 }
 
 void ApplyBackgroundIoPriority(const char* what) {
+#if defined(__ANDROID__)
+  if (xclipse_hal::IsXclipseHost() &&
+      !xclipse_hal::GetCpuClusterLayout().little_cores.empty()) {
+    xclipse_hal::PinCurrentThreadToLittleCores();
+  }
+#endif
 #if XE_PLATFORM_LINUX
   static constexpr int kIoNice = 10;
   const int io_nice = ResolveGuestIoThreadNice(
@@ -2300,7 +2306,9 @@ void GuestScheduler::RereadyBlocked(int cpu_index, bool poked) {
 
 void GuestScheduler::RunLoop(int cpu_index) {
 #if defined(__ANDROID__)
-  if (cpu_index <= 1 && xclipse_hal::IsXclipseHost()) {
+  if (xclipse_hal::IsXclipseHost() &&
+      xclipse_hal::ShouldPinGuestCpuToBigCores(
+          cpu_index, xclipse_hal::GetCpuClusterLayout())) {
     xclipse_hal::PinCurrentThreadToBigCores();
   }
 #endif

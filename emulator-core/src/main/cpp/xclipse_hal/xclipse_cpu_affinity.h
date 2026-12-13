@@ -21,6 +21,13 @@ CpuClusterLayout PartitionCpuClusters(const std::vector<uint32_t>& max_freqs_khz
 // Reads /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq once and caches it.
 const CpuClusterLayout& GetCpuClusterLayout();
 
+// Pure policy (host-testable): decides whether a GuestScheduler CPU dispatch
+// thread should be pinned to Big/Prime cores. On Exynos SoCs with >= 4
+// Big/Prime cores (e.g. Exynos 1480 4xA78, Exynos 2200/2400/2500), pinning all
+// 6 guest CPUs prevents games whose main thread runs on Guest CPU 2..5 (such
+// as NFS Most Wanted on CPU 2) from being stranded on in-order A55 little cores.
+bool ShouldPinGuestCpuToBigCores(int cpu_index, const CpuClusterLayout& layout);
+
 bool PinCurrentThreadToBigCores();
 bool PinCurrentThreadToLittleCores();
 

@@ -26,6 +26,13 @@
 DECLARE_bool(shm_coalesce_writewatch_pages);
 
 DEFINE_bool(
+    shm_hoist_unused_in_submission, true,
+    "Only mark shared-memory pages as invalidated-in-submission (blocking "
+    "setup-buffer upload hoisting and forcing mid-render-pass barriers) when "
+    "the current GPU submission has already read or written those pages. "
+    "Exact optimization matching the existing unwatch-verify rule.",
+    "GPU");
+DEFINE_bool(
     shm_unwatch_release_exclusion, true,
     "Pages watched by a texture or CPU-side cache stop being excluded from "
     "dynamic unwatching once a CPU write fires their watches.",
@@ -715,13 +722,13 @@ void SharedMemory::MakeRangeValid(uint32_t start, uint32_t length,
           __atomic_fetch_and(&page_upload_hash_valid_[blk], ~bit,
                              __ATOMIC_RELAXED);
         }
+        if (!system_page_flags_used_in_submission_.empty()) {
+          system_page_flags_used_in_submission_[blk] |= bit;
+        }
         if (written_by_gpu) {
           if (!unwatched_pages_.empty() && (unwatched_pages_[blk] & bit)) {
             unwatched_pages_[blk] &= ~bit;
             --unwatched_page_count_;
-          }
-          if (!system_page_flags_used_in_submission_.empty()) {
-            system_page_flags_used_in_submission_[blk] |= bit;
           }
           if (read_back) {
             system_page_flags_preserve_exempt_[blk] |=
@@ -752,6 +759,9 @@ void SharedMemory::MakeRangeValid(uint32_t start, uint32_t length,
           __atomic_fetch_and(&page_upload_hash_valid_[i], ~valid_bits,
                              __ATOMIC_RELAXED);
         }
+        if (!system_page_flags_used_in_submission_.empty()) {
+          system_page_flags_used_in_submission_[i] |= valid_bits;
+        }
         if (written_by_gpu) {
           if (!unwatched_pages_.empty()) {
             uint64_t unwatched_bits = unwatched_pages_[i] & valid_bits;
@@ -759,9 +769,6 @@ void SharedMemory::MakeRangeValid(uint32_t start, uint32_t length,
               unwatched_pages_[i] &= ~unwatched_bits;
               unwatched_page_count_ -= uint32_t(xe::bit_count(unwatched_bits));
             }
-          }
-          if (!system_page_flags_used_in_submission_.empty()) {
-            system_page_flags_used_in_submission_[i] |= valid_bits;
           }
           // In the same critical region as the GPU write, so a guest write
           // faulting in can't see the pages of an export read back as
@@ -1784,6 +1791,9 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallbackImpl(
     }
   }
 
+  const bool filter_by_submission_use =
+      (from_unwatch_verify || cvars::shm_hoist_unused_in_submission) &&
+      !system_page_flags_used_in_submission_.empty();
   uint32_t dirty_blocks_mask = 0;
   for (uint32_t i = block_first; i <= block_last; ++i) {
     uint64_t invalidate_bits = UINT64_MAX;
@@ -1796,7 +1806,7 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallbackImpl(
     __atomic_fetch_and(&system_page_flags_valid_[i], ~invalidate_bits,
                        __ATOMIC_RELEASE);
     system_page_flags_valid_and_gpu_written_[i] &= ~invalidate_bits;
-    if (from_unwatch_verify && !system_page_flags_used_in_submission_.empty()) {
+    if (filter_by_submission_use) {
       system_page_flags_invalidated_in_submission_[i] |=
           invalidate_bits & system_page_flags_used_in_submission_[i];
     } else {
@@ -1819,19 +1829,21 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallbackImpl(
   }
 
   if (subpage_tracker_.active()) {
-    if (exact_range) {
-      if (from_unwatch_verify && !system_page_flags_used_in_submission_.empty()) {
-        for (uint32_t hp = page_first; hp <= page_last; ++hp) {
-          const bool used_in_sub =
-              ((system_page_flags_used_in_submission_[hp >> 6] >> (hp & 63)) &
-               1u) != 0;
+    if (filter_by_submission_use) {
+      for (uint32_t hp = page_first; hp <= page_last; ++hp) {
+        const bool used_in_sub =
+            ((system_page_flags_used_in_submission_[hp >> 6] >> (hp & 63)) &
+             1u) != 0;
+        if (exact_range) {
           subpage_tracker_.InvalidateExactByteRangeOnUnprotectedHostPages(
               physical_address_start, length, hp, hp, used_in_sub);
+        } else {
+          subpage_tracker_.InvalidateHostPages(hp, hp, used_in_sub);
         }
-      } else {
-        subpage_tracker_.InvalidateExactByteRangeOnUnprotectedHostPages(
-            physical_address_start, length, page_first, page_last, true);
       }
+    } else if (exact_range) {
+      subpage_tracker_.InvalidateExactByteRangeOnUnprotectedHostPages(
+          physical_address_start, length, page_first, page_last, true);
     } else {
       subpage_tracker_.InvalidateHostPages(page_first, page_last, true);
     }

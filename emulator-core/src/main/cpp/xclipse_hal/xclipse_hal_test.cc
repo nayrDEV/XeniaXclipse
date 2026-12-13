@@ -104,6 +104,20 @@ void TestCpuPartitioning() {
   auto uni = PartitionCpuClusters({2000000, 2000000});
   assert(uni.little_cores.empty());
   assert((uni.big_prime_cores == std::vector<int>{0, 1}));
+
+  // Guest CPU big-core policy: >= 4 big cores pins all guest CPUs 0..5.
+  using xclipse_hal::ShouldPinGuestCpuToBigCores;
+  for (int cpu = 0; cpu < 6; ++cpu) {
+    assert(ShouldPinGuestCpuToBigCores(cpu, a55));
+    assert(ShouldPinGuestCpuToBigCores(cpu, s24));
+  }
+  // Fewer than 4 big cores pins only CPUs 0..1 to avoid oversubscription.
+  auto small_big = PartitionCpuClusters({1800000, 1800000, 1800000, 1800000, 2400000, 2400000});
+  assert(ShouldPinGuestCpuToBigCores(0, small_big));
+  assert(ShouldPinGuestCpuToBigCores(1, small_big));
+  assert(!ShouldPinGuestCpuToBigCores(2, small_big));
+  assert(!ShouldPinGuestCpuToBigCores(5, small_big));
+  assert(!ShouldPinGuestCpuToBigCores(-1, a55));
 }
 
 }  // namespace

@@ -84,6 +84,16 @@ const CpuClusterLayout& GetCpuClusterLayout() {
   return layout;
 }
 
+bool ShouldPinGuestCpuToBigCores(int cpu_index, const CpuClusterLayout& layout) {
+  if (cpu_index < 0 || layout.big_prime_cores.empty()) {
+    return false;
+  }
+  if (layout.big_prime_cores.size() >= 4) {
+    return true;
+  }
+  return cpu_index <= 1;
+}
+
 bool PinCurrentThreadToBigCores() {
   return ApplyAffinityList(GetCpuClusterLayout().big_prime_cores);
 }
