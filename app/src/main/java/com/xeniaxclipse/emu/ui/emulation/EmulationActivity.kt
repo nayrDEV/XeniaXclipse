@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,8 @@ import java.util.Locale
 class EmulationActivity : ComponentActivity() {
     private lateinit var controller: EmulationSessionController
     private var menuOpen by mutableStateOf(false)
+    @Volatile
+    private var systemDialogOpen: Boolean = false
     private var gamePath: String = ""
     private var titleId: String = ""
 
@@ -96,8 +99,19 @@ class EmulationActivity : ComponentActivity() {
         setContent {
             XeniaXclipseTheme(darkTheme = true) {
                 val telemetry by controller.telemetry.collectAsState()
+                val keyboardReq by controller.keyboardRequest.collectAsState()
+                val msgBoxReq by controller.messageBoxRequest.collectAsState()
+                val discSwapReq by controller.discSwapRequest.collectAsState()
                 val revision by container.configRepository.revision.collectAsState()
                 var isPaused by remember { mutableStateOf(false) }
+
+                val hasSystemDialog = keyboardReq != null || msgBoxReq != null || discSwapReq != null
+                LaunchedEffect(hasSystemDialog) {
+                    systemDialogOpen = hasSystemDialog
+                    if (!hasSystemDialog) {
+                        enableImmersiveMode()
+                    }
+                }
 
                 val showHud = remember(revision) { controller.getSettingValue(hudSpec) as? Boolean ?: true }
                 val showTouch = remember(revision) { controller.getSettingValue(touchSpec) as? Boolean ?: true }
@@ -106,7 +120,7 @@ class EmulationActivity : ComponentActivity() {
                 }
                 val touchLayout = remember { defaultLayout(landscape = true) }
 
-                BackHandler {
+                BackHandler(enabled = !hasSystemDialog) {
                     menuOpen = !menuOpen
                     controller.setPaused(menuOpen)
                     isPaused = menuOpen
@@ -126,7 +140,7 @@ class EmulationActivity : ComponentActivity() {
                         onSurfaceDestroyed = { controller.onSurfaceDestroyed() },
                     )
 
-                    if (showTouch && !menuOpen) {
+                    if (showTouch && !menuOpen && !hasSystemDialog) {
                         GamepadOverlay(
                             controls = touchLayout,
                             opacity = 0.65f,
@@ -163,6 +177,25 @@ class EmulationActivity : ComponentActivity() {
                         }
                     }
 
+                    keyboardReq?.let { req ->
+                        XboxKeyboardDialog(
+                            request = req,
+                            onSubmit = { text -> controller.submitKeyboard(req.id, true, text) },
+                            onCancel = { controller.submitKeyboard(req.id, false, "") },
+                        )
+                    } ?: msgBoxReq?.let { req ->
+                        XboxMessageBoxDialog(
+                            request = req,
+                            onSelectButton = { idx -> controller.submitMessageBox(req.id, idx) },
+                        )
+                    } ?: discSwapReq?.let { req ->
+                        XboxDiscSwapDialog(
+                            request = req,
+                            onSelectDisc = { path -> controller.submitDiscSwap(req.id, true, path) },
+                            onCancel = { controller.submitDiscSwap(req.id, false, "") },
+                        )
+                    }
+
                     if (menuOpen) {
                         InGameQuickSheet(
                             telemetry = telemetry,
@@ -191,6 +224,9 @@ class EmulationActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (systemDialogOpen) {
+            return super.dispatchKeyEvent(event)
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_DOWN) {
             menuOpen = !menuOpen
             controller.setPaused(menuOpen)
@@ -205,7 +241,7 @@ class EmulationActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!menuOpen && XboxInputMap.isGamepadDevice(event.device)) {
+        if (!menuOpen && !systemDialogOpen && XboxInputMap.isGamepadDevice(event.device)) {
             if (XboxInputMap.handleMotionEvent(event) { c, p, v -> controller.dispatchKey(c, p, v) }) {
                 return true
             }

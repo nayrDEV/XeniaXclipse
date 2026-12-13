@@ -8,7 +8,14 @@ import com.xeniaxclipse.emu.config.SettingSpec
 import com.xeniaxclipse.emu.driver.DriverRepository
 import com.xeniaxclipse.emu.driver.ShaderCacheStamp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import xendroid.compose.Application
 import xendroid.compose.Emulator
 import xendroid.compose.Utils
@@ -24,8 +31,19 @@ class EmulationSessionController(
     val telemetryMonitor = TelemetryMonitor()
     val telemetry: StateFlow<TelemetrySnapshot> = telemetryMonitor.snapshot
 
+    private val _keyboardRequest = MutableStateFlow<Emulator.KeyboardRequest?>(null)
+    val keyboardRequest: StateFlow<Emulator.KeyboardRequest?> = _keyboardRequest.asStateFlow()
+
+    private val _messageBoxRequest = MutableStateFlow<Emulator.MessageBoxRequest?>(null)
+    val messageBoxRequest: StateFlow<Emulator.MessageBoxRequest?> = _messageBoxRequest.asStateFlow()
+
+    private val _discSwapRequest = MutableStateFlow<Emulator.DiscSwapRequest?>(null)
+    val discSwapRequest: StateFlow<Emulator.DiscSwapRequest?> = _discSwapRequest.asStateFlow()
+
     private val booted = AtomicBoolean(false)
     private val quitRequested = AtomicBoolean(false)
+    private var dialogPollJob: Job? = null
+    private var sessionScope: CoroutineScope? = null
 
     @Volatile
     private var currentTitleId: String = ""
@@ -81,6 +99,74 @@ class EmulationSessionController(
         telemetryMonitor.start(scope) {
             driverRepository.bootCanary.disarm()
         }
+        startSystemDialogPoller(scope)
+    }
+
+    private fun startSystemDialogPoller(scope: CoroutineScope) {
+        sessionScope = scope
+        if (dialogPollJob?.isActive == true) return
+        dialogPollJob = scope.launch(Dispatchers.IO) {
+            while (isActive && !quitRequested.get()) {
+                val core = Emulator.get
+                if (core != null && booted.get()) {
+                    val kb = runCatching { core.keyboard_request() }.getOrNull()
+                    if (_keyboardRequest.value?.id != kb?.id) {
+                        _keyboardRequest.value = kb
+                    }
+                    val mb = runCatching { core.msgbox_request() }.getOrNull()
+                    if (_messageBoxRequest.value?.id != mb?.id) {
+                        _messageBoxRequest.value = mb
+                    }
+                    val ds = runCatching { core.disc_request() }.getOrNull()
+                    if (_discSwapRequest.value?.id != ds?.id) {
+                        _discSwapRequest.value = ds
+                    }
+                }
+                delay(100)
+            }
+        }
+    }
+
+    fun submitKeyboard(id: Long, accepted: Boolean, text: String) {
+        if (_keyboardRequest.value?.id == id) {
+            _keyboardRequest.value = null
+        }
+        val scope = sessionScope
+        if (scope != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { Emulator.get?.keyboard_submit(id, accepted, text) }
+            }
+        } else {
+            runCatching { Emulator.get?.keyboard_submit(id, accepted, text) }
+        }
+    }
+
+    fun submitMessageBox(id: Long, buttonIndex: Int) {
+        if (_messageBoxRequest.value?.id == id) {
+            _messageBoxRequest.value = null
+        }
+        val scope = sessionScope
+        if (scope != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { Emulator.get?.msgbox_submit(id, buttonIndex) }
+            }
+        } else {
+            runCatching { Emulator.get?.msgbox_submit(id, buttonIndex) }
+        }
+    }
+
+    fun submitDiscSwap(id: Long, accepted: Boolean, path: String) {
+        if (_discSwapRequest.value?.id == id) {
+            _discSwapRequest.value = null
+        }
+        val scope = sessionScope
+        if (scope != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { Emulator.get?.disc_submit(id, accepted, path) }
+            }
+        } else {
+            runCatching { Emulator.get?.disc_submit(id, accepted, path) }
+        }
     }
 
     fun onSurfaceChanged(width: Int, height: Int) {
@@ -134,8 +220,16 @@ class EmulationSessionController(
 
     fun stopAndQuit() {
         if (!quitRequested.compareAndSet(false, true)) return
+        dialogPollJob?.cancel()
+        dialogPollJob = null
+        _keyboardRequest.value = null
+        _messageBoxRequest.value = null
+        _discSwapRequest.value = null
         telemetryMonitor.stop()
         driverRepository.bootCanary.disarm()
+        runCatching { Emulator.get?.keyboard_cancel_all() }
+        runCatching { Emulator.get?.msgbox_cancel_all() }
+        runCatching { Emulator.get?.disc_cancel_all() }
         runCatching { Emulator.get?.quit() }
     }
 
