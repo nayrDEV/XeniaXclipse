@@ -22,8 +22,17 @@
 #include "xenia/base/logging.h"
 #include "xenia/base/profiling.h"
 #include "xenia/base/xxhash.h"
+#include "xenia/gpu/shared_memory_coalesce.h"
 
 DECLARE_bool(shm_coalesce_writewatch_pages);
+
+DEFINE_bool(
+    shm_coalesce_stop_at_texture_watch, true,
+    "Stop write-watch fault coalescing before texture-watched pages so guest "
+    "CPU writes to neighboring dynamic buffers in the same 64 KB block never "
+    "collateral-invalidate cached static textures (exact; runtime prop "
+    "debug.xendroid.shm_stop_tex_coalesce).",
+    "GPU");
 
 DEFINE_bool(
     shm_hoist_unused_in_submission, true,
@@ -1648,33 +1657,29 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallbackImpl(
     // Coalesce fault invalidation to an aligned 64 KB block (16 pages on 4 KB
     // host kernels, 4 pages on 16 KB host kernels) when
     // shm_coalesce_writewatch_pages is enabled, or 64 pages (256 KB) otherwise,
-    // stopping before any GPU-written page so GPU-authoritative data is kept.
+    // stopping before any GPU-written page (preserving GPU-authoritative data)
+    // and before any texture-watched page (avoiding collateral texture reloads
+    // when dynamic CPU buffers share a 64 KB block with static textures).
     const uint32_t subblock_pages =
         cvars::shm_coalesce_writewatch_pages
             ? std::clamp<uint32_t>(uint32_t(64 * 1024) >> page_size_log2_, 1u,
                                    64u)
             : 64u;
-    const uint32_t subblock_mask = subblock_pages - 1;
-    const uint32_t offset_in_subblock = page_first & subblock_mask;
-    if (offset_in_subblock != 0) {
-      const uint32_t subblock_base_in_word =
-          (page_first & 63) & ~subblock_mask;
-      const uint64_t gpu_written_before =
-          (system_page_flags_valid_and_gpu_written_[block_first] >>
-           subblock_base_in_word) &
-          ((uint64_t(1) << offset_in_subblock) - 1);
-      page_first = (page_first & ~uint32_t(63)) + subblock_base_in_word +
-                   (64 - xe::lzcnt(gpu_written_before));
+    uint64_t stop_before_word =
+        system_page_flags_valid_and_gpu_written_[block_first];
+    uint64_t stop_after_word =
+        system_page_flags_valid_and_gpu_written_[block_last];
+    if (cvars::shm_coalesce_stop_at_texture_watch &&
+        !texture_watched_pages_.empty()) {
+      stop_before_word |= texture_watched_pages_[block_first];
+      stop_after_word |= texture_watched_pages_[block_last];
     }
-    const uint32_t offset_last = page_last & subblock_mask;
-    if (offset_last != subblock_mask) {
-      const uint32_t rem = subblock_mask - offset_last;
-      uint64_t gpu_written_after =
-          system_page_flags_valid_and_gpu_written_[block_last] >>
-          ((page_last & 63) + 1);
-      gpu_written_after |= uint64_t(1) << rem;
-      page_last += uint32_t(xe::tzcnt(gpu_written_after));
-    }
+    const auto [coalesced_first, coalesced_last] =
+        shm_coalesce::CoalesceInvalidationSubblock(
+            page_first, page_last, subblock_pages, stop_before_word,
+            stop_after_word);
+    page_first = coalesced_first;
+    page_last = coalesced_last;
   }
 
   if (cvars::shared_memory_preserve_gpu_writes) {

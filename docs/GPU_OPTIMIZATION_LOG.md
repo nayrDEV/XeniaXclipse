@@ -321,3 +321,72 @@ Não promovidos por falta de medição no Sims 3 (ficam fora do perfil):
 `alu_round_toward_zero=false`. As armadilhas conhecidas da Xclipse 530
 continuam proibidas (`vulkan_in_pass_resolve`, `merge_tiling_bands`,
 `vulkan_resolve_compute_64x1`, `vulkan_resolve_wave32`, `radv_nggc=1`).
+
+---
+
+## 2026-12-13 (Parte 2) — The Sims 3 (`454108E2`): Correção de Coalescing `SharedMemory`, BC1/BC4 `load_to_image`, Benchmark Live Completo e Diagnóstico CPU/GPU
+
+### 1. Causa raiz das 67 reaberturas de pass na vizinhança (live)
+No primeiro benchmark live na vizinhança zoom-out com `feeb4792e`, o `texcopy k_DXT4_5` nos níveis base sumiu, **mas** `VkPassEndBarriers: textures` continuou em **`65,2–67,2/fr`** (`640×720` em **66,6 passes**, `reopened = 77,1/fr`) mesmo com a câmera 100% parada. O `VkWatch` revelou a causa real:
+
+- `protects = 342/fr`, `faults = 153,6/fr`, `unprotect_pages = 2456/fr` (**exatamente 16,0 páginas = 64 KB por fault!**).
+- `SharedMemory::MemoryInvalidationCallbackImpl` expandia cada page fault de 4 KB para 64 KB parando apenas em `system_page_flags_valid_and_gpu_written_`, **sem parar em `texture_watched_pages_`**. Como o The Sims 3 aloca buffers dinâmicos de CPU nos mesmos blocos de 64 KB que texturas estáticas (`DXT1`, `DXT4_5`, `k_8`), cada escrita dinâmica invalidava colateralmente dezenas de texturas vizinhas a cada frame.
+
+### 2. Correções implementadas em C++
+1. **`xenia/gpu/shared_memory_coalesce.h` + `shared_memory.cc`** (`shm_coalesce_stop_at_texture_watch`, default `true`, prop live `debug.xendroid.shm_stop_tex_coalesce`): para o coalescing de 64 KB antes de qualquer página marcada em `texture_watched_pages_`, preservando invalidação exata da página faltante. Validado com teste C++20 ASan/UBSan (`tools/test_shm_coalesce.sh`: **ALL PASSED**).
+2. **`xenia/gpu/vulkan/vulkan_texture_cache.cc`**: adicionados **`BC1` (`VK_FORMAT_BC1_RGBA_UNORM_BLOCK`) e `BC4` (`VK_FORMAT_BC4_UNORM_BLOCK`)** ao caminho `load_to_image` usando `VK_FORMAT_R32G32_UINT` + `VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT` e o shader existente `texture_load_64bpb_image_cs`.
+3. **`xenia/gpu/vulkan/vulkan_command_processor.cc`**: props live `debug.xendroid.shm_stop_tex_coalesce` e `debug.xendroid.submit_pbe` para A/B exato na mesma câmera.
+
+### 3. A/B Ao Vivo na Mesma Câmera de Vizinhança (`XclipseBenchLive`, RADV v1.9.5, `breakdown=true`)
+
+| Métrica | Antes (`ab_B`, old coalesce) | Depois (`ab_A`, `shm_stop_tex_coalesce=1`) | + `shm_unwatch_decay_frames=8` + MSAA 1x + FP16 | `submit_pbe=0` (`ab_C`, **REJEITADO**) |
+|---|---:|---:|---:|---:|
+| **`VkPassEndBarriers: textures`** | **48,9/fr** (baseline antigo 67,2) | **0,0/fr (-100%)** | **0,0/fr (-100%)** | 0,0/fr |
+| **`VkPassEndBarriers: shared_memory`** | 0,8/fr | 0,6/fr | **0,3/fr** | **23,3/fr** (pior!) |
+| **Passes `640×720`** | **50,5 passes** (baseline 66,9) | **2,3 passes (-95%)** | **2,1–2,5 passes (-97%)** | 21,4 passes |
+| **`reopened on same framebuffer`** | **59,7/fr** (baseline 83,8) | **10,8/fr (-82%)** | **8,8/fr (-90%)** | 31,2/fr |
+| **`render_passes` totais** | **88** (baseline 112) | **41 (-53%)** | **36 (-68%)** | 58 |
+| **`texload/texcopy k_DXT4_5` & `k_DXT1`** | ~60/fr | **0,00 ms (sumiu!)** | **0,00 ms (sumiu!)** | 0,00 ms |
+| **`VkWatch` `protects` / `protect_pages`** | 295 / 758 | 219 / 382 | **134 / 204 (-61% / -78%)** | 227 / 395 |
+| **Pass `640×720` (ms @ ~700 MHz)** | 12,55 ms | 13,08 ms | **10,94 ms (-16%)** | 13,86 ms |
+| **Resolve `640×720 kD24S8 2x`** | 1,33 ms | 1,44 ms | **0,85 ms (-41%)** | 1,42 ms |
+| **CPU `GpuFrame exec` / `draw`** | 51,6 / 36,4 ms | 52,9 / 36,2 ms | **41,3 / 28,9 ms (-29%)** | 47,3 / 32,3 ms |
+| **FPS (`breakdown=true`)** | 15,53 FPS | 16,37 FPS | **18,24 FPS** | ~17 FPS |
+
+### 4. Tabela de Custo GPU Atualizada (Casa/Quintal vs Vizinhança Zoom-Out)
+
+| Componente GPU | Casa/Quintal (`30,2 FPS` @ 1300 MHz) | Vizinhança (`18,2 FPS` @ ~700 MHz, ~19,3 ms eq. @ 1300) | Dificuldade (0–10) | Status |
+|---|---:|---:|---:|---|
+| Pass `640×720` (2× MSAA → 1× storage) | **6,89 ms** (13,7p, 389d) | **10,94 ms** (**2,5 passes**, 1681d) | **2** | **Resolvido** (`-97%` passes, `-16%` ms) |
+| Pass `1280×720` (pós/UI/HUD) | **4,03 ms** (12,7p, 133d) | **5,82 ms** (14,8p, 321d) | **3** | Otimizado com FP16 PS |
+| Resolve `1280×720 k_8_8_8_8 1x` | **2,24 ms** (5,0×) | **3,91 ms** (5,3×) | **2** | **Resolvido** (`-37%` vs 3,58 ms) |
+| Pass `640×368` (efeitos meia res.) | **1,98 ms** (10,1p, 34d) | **3,19 ms** (10,5p, 39d) | **3** | Otimizado com FP16 PS |
+| Pass `1040×1024` (shadow map) | **0,50 ms** (1,0p, 105d) | **2,23 ms** (1,6p, 319d) | **4** | `spirv_vs_relaxed_math=1` |
+| Resolve `640×360 k_8_8_8_8 1x` | **1,10 ms** (10,0×) | **1,97 ms** (10,5×) | **2** | **Resolvido** (`-38%` vs 1,78 ms) |
+| Resolve `640×720 k_8_8_8_8 2x` (color+clear) | **1,27 ms** (2,0×) | **1,80 ms** (2,2×) | **1** | **Resolvido** (MSAA 1× + tex-only) |
+| EDRAM xfers (`1040×1024` + `1280×720`) | **1,21 ms** (31 xfers) | **1,91 ms** (31 xfers) | **5** | Aliases reais color↔depth |
+| Resolve `1024×1024 kD24S8 1x` (depth) | **0,59 ms** (1,0×) | **1,20 ms** (1,1×) | **1** | **Resolvido** (`-53%` vs 1,25 ms) |
+| Resolve `640×720 kD24S8 2x` (depth) | **0,83 ms** (2,0×) | **0,85 ms** (2,1×) | **1** | **Resolvido** (`-41%` vs 1,43 ms) |
+| Passes menores (`640×1440`, `320×256`, `80×192`) | **0,73 ms** | **1,01 ms** | **1** | Baixo impacto |
+| Texload + Setup (`k_8_8_8_8` + `k_8` + setup) | **0,74 ms** | **0,79 ms** (**0,00 ms BC1/BC3!**) | **2** | **Resolvido** (`VkPassEndBarriers: textures=0,0`) |
+| **Subtotal GPU real** | **~22,3 ms @ 1300 MHz** | **~35,8 ms @ 700 MHz (~19,3 ms @ 1300)** | — | **GPU sobrando!** |
+
+### 5. Validação Visual & Causa do Gargalo Remanescente na Vizinhança
+- **Validação visual (`XclipseBenchLive` dia/noite/interior/vizinhança/thumbnails):**
+  - `spirv_ps_relaxed_math=9` causou **pia do banheiro e detalhes da varanda vizinha azul-vivo** em `02_neighborhood_fullopt.png`. A/B isolado (`01_no_ps_relaxed_math.png`) confirmou que **`spirv_ps_relaxed_math=0` corrige 100%** mantendo `vulkan_msaa_single_sample_storage=true`, `spirv_ps_relaxed_precision=2`, `alu_round_toward_zero=false`, `spirv_vs_relaxed_math=1`, `spirv_texture_implicit_lod=true`, `vulkan_shading_rate=1` e `resolve_*_texture_only=true` **pixel-idênticos** (incluindo thumbnails de save da casa + Sim no menu Load!).
+- **Por que a vizinhança zoom-out (2250–2390 draws) ainda fica em ~17–19 FPS sem `breakdown`?**
+  - **Não é mais gargalo de GPU:** a Xclipse 530 roda folgada em **`65–71% @ 648–750 MHz (54–56 °C)`** (~33–38% da capacidade máxima de 1300 MHz).
+  - **Perfil por thread (`top -H` + `/proc/<pid>/task/*/stat`):** **`Guest CPU 0` cravado em `96,4%`** (91% user / 9% sys) rodando a simulação Mono C# + culling da cidade com **`cpu4` (Cortex-A78 Big) limitado pelo governador térmico/bateria da Samsung em `1824–2016 MHz`** (de `2750 MHz`), `Guest CPU 2` em `64%` e `GPU Commands` em `67,8%`. Como o Sims 3 usa VSync step de 16,67 ms (30 → 20 → 15 FPS), cruzar 33,3 ms na CPU trava o quadro em `50,0 / 66,6 ms`. A próxima fase (CPU/JIT) ataca diretamente esse limite.
+
+### 6. Quirks Finais Promovidos para `454108E2` (`game_quirks.cc`, Layer 3)
+- `vulkan_direct_host_resolve_texture_only = true` (`IsMesaRadvDriver`)
+- `vulkan_direct_host_resolve_color_texture_only = true` (`IsMesaRadvDriver`)
+- `vulkan_shading_rate = 1` (`IsMesaRadvDriver`)
+- `vulkan_msaa_single_sample_storage = true` (`IsMesaRadvDriver`)
+- `spirv_ps_relaxed_precision = 2` (`IsMesaRadvDriver`)
+- `spirv_ps_relaxed_math = 0` (guarda explícita contra artefato azul EAGL)
+- `alu_round_toward_zero = false`
+- `spirv_vs_relaxed_math = 1`
+- `spirv_texture_implicit_lod = true`
+- `shm_unwatch_decay_frames = 8`
+- **Rejeitados:** `spirv_ps_relaxed_math=9` (pia/varanda azuis), `submit_on_primary_buffer_end=false` (`shared_memory` barriers `0,6 → 23,3/fr`, reopens `10,8 → 31,2/fr`), `vulkan_mid_frame_submission_draws=0` (piorou splits).

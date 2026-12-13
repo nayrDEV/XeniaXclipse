@@ -1654,16 +1654,23 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(
   }
   // Texture loads straight into the image store through the same kind of uint
   // alias (one view serves both): R32_UINT for the 32-bit host formats,
-  // R32G32_UINT for the uncompressed 64-bit ones, and R32G32B32A32_UINT through
-  // a block-texel view for the 16-byte BC2/BC3/BC5 blocks; loaded as they are
-  // or expanded from 10:11:11 and 11:11:10.
+  // R32G32_UINT for uncompressed 64-bit and 8-byte BC1/BC4 blocks, and
+  // R32G32B32A32_UINT through a block-texel view for 16-byte BC2/BC3/BC5
+  // blocks; loaded as they are or expanded from 10:11:11 and 11:11:10.
   bool load_to_image_storage = false;
-  // A block-compressed image needs a block-texel view (one R32G32B32A32_UINT
-  // texel per 4x4 guest block) for the 128bpb load shader to store into it.
+  // A block-compressed image needs a block-texel view (one R32G32_UINT or
+  // R32G32B32A32_UINT texel per 4x4 guest block) for the load shader.
   bool load_storage_block_texel_view = false;
   VkFormat load_storage_uint_format = VK_FORMAT_UNDEFINED;
   if (IsLoadToImageCandidate(key)) {
     switch (formats[0]) {
+      case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
+      case VK_FORMAT_BC4_UNORM_BLOCK:
+        if (GetLoadShaderForKey(key) == kLoadShaderIndex64bpb) {
+          load_storage_uint_format = VK_FORMAT_R32G32_UINT;
+          load_storage_block_texel_view = true;
+        }
+        break;
       case VK_FORMAT_BC2_UNORM_BLOCK:
       case VK_FORMAT_BC3_UNORM_BLOCK:
       case VK_FORMAT_BC5_UNORM_BLOCK:

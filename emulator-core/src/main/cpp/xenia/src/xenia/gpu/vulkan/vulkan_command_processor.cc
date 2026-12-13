@@ -607,6 +607,7 @@ DEFINE_int32(
 
 DECLARE_bool(gpu_debug_markers);
 DECLARE_bool(submit_on_primary_buffer_end);
+DECLARE_bool(shm_coalesce_stop_at_texture_watch);
 DECLARE_bool(vulkan_placeholder_pipelines);
 DECLARE_bool(vulkan_shader_object);
 DECLARE_bool(vulkan_use_descriptor_buffer);
@@ -782,6 +783,12 @@ void PollDebugPropertyOverrides(CommandProcessor& command_processor) {
   PollDebugPropertyOverride("debug.xendroid.texload_levels",
                             "vulkan_texture_load_levels_to_image",
                             cvars::vulkan_texture_load_levels_to_image);
+  PollDebugPropertyOverride("debug.xendroid.shm_stop_tex_coalesce",
+                            "shm_coalesce_stop_at_texture_watch",
+                            cvars::shm_coalesce_stop_at_texture_watch);
+  PollDebugPropertyOverride("debug.xendroid.submit_pbe",
+                            "submit_on_primary_buffer_end",
+                            cvars::submit_on_primary_buffer_end);
   // Read per resolve (0: dump the render targets to the EDRAM buffer and copy
   // from there).
   PollDebugPropertyOverride("debug.xendroid.direct_host_resolve",

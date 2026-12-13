@@ -399,17 +399,22 @@ static const Quirk kQuirks[] = {
     {0x4D5307D5, "vulkan_shading_rate", int64_t(1),
      "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},
-    // The Sims 3 (EAGL/Sims3): on Xclipse 530 the live sweep of its backyard
-    // and neighborhood measured the direct host resolves and 2x1 VRS as
-    // visually identical and the cheapest wins available without changing the
-    // scene: the 1024x1024 kD24S8 depth resolve 1.22 -> 0.83 ms/fr (-32%) and
-    // the color resolves 10.1-10.9 -> 7.5-8.0 ms/fr (-2.5 to -3.0 ms/fr),
-    // with the 1280x720 8888 resolve 3.98 -> 2.82 ms and the 640x360 8888
-    // 2.10 -> 1.46 ms. Resolve copies to guest RAM are skipped only for the
-    // resolves themselves (retratos/thumbnails generated afterwards were
-    // checked in the CAS/save UI and remained intact). The 2x1 VRS renders
-    // the sweep's live frames identically; never pair it with
-    // vulkan_in_pass_resolve, merge_tiling_bands, or wave32 here.
+    // The Sims 3 (EAGL/Sims3): on Xclipse 530 live A/B in house, yard, and
+    // zoomed-out neighborhood verified these settings pixel-identical:
+    // - Direct host depth/color texture-only resolves: 1024x1024 depth
+    //   1.22 -> 0.83 ms/fr (-32%), total resolves 9.13 -> 6.18 ms/fr (-32%),
+    //   with save/CAS/HUD portraits intact.
+    // - vulkan_msaa_single_sample_storage + FP16 PS + 2x1 VRS: 640x720 2x pass
+    //   12.99 -> 10.94 ms (-16% @ 750 MHz), 640x720 depth resolve
+    //   1.43 -> 0.85 ms (-41%), house locked 30.0 FPS @ 73% GPU (61-65C),
+    //   neighborhood GPU cruises at 648-750 MHz (54-56C).
+    // - shm_unwatch_decay_frames=8: prevents double/triple-buffered dynamic
+    //   buffers from decaying back to watched every frame (protects 219 -> 134,
+    //   faults 184 -> 116/fr).
+    // - Explicitly keep spirv_ps_relaxed_math=0: =9 turns bathroom sinks and
+    //   porch highlights bright blue in EA EAGL pixel shaders. Never enable
+    //   submit_on_primary_buffer_end=false (reopens 10.8 -> 31.2/fr),
+    //   vulkan_in_pass_resolve, merge_tiling_bands, or wave32 here.
     {0x454108E2, "vulkan_direct_host_resolve_texture_only", true,
      "depth resolves stay in promoted textures on Xclipse (1.22 -> 0.83 "
      "ms/fr)",
@@ -421,6 +426,25 @@ static const Quirk kQuirks[] = {
     {0x454108E2, "vulkan_shading_rate", int64_t(1),
      "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},
+    {0x454108E2, "vulkan_msaa_single_sample_storage", true,
+     "single-sample storage for 2x MSAA targets on Xclipse (-16% 640x720 "
+     "pass, -41% 640x720 depth resolve)",
+     IsMesaRadvDriver},
+    {0x454108E2, "spirv_ps_relaxed_precision", int64_t(2),
+     "selective FP16 RelaxedPrecision for PS color/lighting on Xclipse",
+     IsMesaRadvDriver},
+    {0x454108E2, "spirv_ps_relaxed_math", int64_t(0),
+     "preserve exact SM3 PS math (relaxed_math=9 turns EAGL porcelain/porch "
+     "highlights bright blue)"},
+    {0x454108E2, "alu_round_toward_zero", false,
+     "vertex math with host rounding"},
+    {0x454108E2, "spirv_vs_relaxed_math", int64_t(1),
+     "no SM3 zero-multiply emulation in vertex shaders"},
+    {0x454108E2, "spirv_texture_implicit_lod", true,
+     "2D texture fetches with host LOD"},
+    {0x454108E2, "shm_unwatch_decay_frames", int64_t(8),
+     "keep multi-buffered dynamic vertex/constant rings unwatched across "
+     "frames (faults 184 -> 116/fr, protects 219 -> 134/fr)"},
     // Gears of War 3 (Unreal Engine 3) draws the depth of each projected
     // shadow at 4x MSAA into EDRAM it then reads as 1x - 20 shadows a frame in
     // its first checkpoint, each a 4x -> 1x and a 1x -> 4x transfer: 96
