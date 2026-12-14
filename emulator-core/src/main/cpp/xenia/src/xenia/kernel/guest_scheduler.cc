@@ -2368,13 +2368,14 @@ void GuestScheduler::RunLoop(int cpu_index) {
       ReportStatsIfDue();
     }
     // Re-poll blocked waiters on a timer even while other fibers run, or a
-    // busy fiber that rarely waits would starve them. Skip the clock query when
-    // no blocked waiters exist on this CPU and nothing poked us.
+    // busy fiber that rarely waits would starve them. Always evaluate the
+    // deadline: gating this on the lock-free has_blocked hint could skip a
+    // timed repoll if the hint was stale, leaving timed event/delay waiters
+    // blocked (NFS MW guest watchdog hang).
+    const uint64_t now_ms = Clock::QueryHostUptimeMillis();
     bool poked =
         cpu.yield_fast.repoll_now.exchange(0, std::memory_order_relaxed) != 0;
-    if (poked ||
-        (cpu.has_blocked.load(std::memory_order_relaxed) &&
-         Clock::QueryHostUptimeMillis() >= cpu.next_timed_repoll_ms)) {
+    if (poked || now_ms >= cpu.next_timed_repoll_ms) {
       RereadyBlocked(cpu_index, poked);
     }
 
@@ -2988,6 +2989,7 @@ void GuestScheduler::Pause() {
     return;
   }
 
+  pause_partial_.store(false, std::memory_order_release);
   watchdog_paused_.store(true, std::memory_order_release);
   if (watchdog_event_) {
     watchdog_event_->Set();
@@ -3059,11 +3061,24 @@ void GuestScheduler::Pause() {
       stop_world_requested_.store(true, std::memory_order_seq_cst);
     }
     poke_all_cpus();
-    if (stall_iters == 2500) {
+    // Do not hold the lifecycle/XSAV mutex forever on a guest CPU parked in
+    // an uncheckpointable IRQL >= 2 wait (e.g. the Direct3D GPU wait after the
+    // graphics system was paused): pause the checkpointable CPUs, mark the
+    // pause partial so XSAV rejects snapshots, and let the menu/quit proceed.
+    // ~1.5 s total (each iteration waits up to 2 ms).
+    constexpr uint32_t kBestEffortPauseStallIters = 750;
+    if (stall_iters == kBestEffortPauseStallIters &&
+        pause_parked_count_.load(std::memory_order_acquire) <
+            uint32_t(kMaxCpus)) {
+      pause_partial_.store(true, std::memory_order_release);
       XELOGW(
-          "GuestScheduler::Pause: waiting >5s for all CPUs/I/O to park "
-          "(parked={}/{})",
-          pause_parked_count_.load(std::memory_order_relaxed), kMaxCpus);
+          "GuestScheduler::Pause: {} CPU(s) uncheckpointable after {} ms; "
+          "continuing with partial park (parked={}/{})",
+          uint32_t(kMaxCpus) -
+              pause_parked_count_.load(std::memory_order_acquire),
+          int(kBestEffortPauseStallIters) * 2,
+          pause_parked_count_.load(std::memory_order_acquire), kMaxCpus);
+      break;
     }
   }
 
@@ -3129,6 +3144,7 @@ void GuestScheduler::Resume() {
              shutting_down_.load();
     });
   }
+  pause_partial_.store(false, std::memory_order_release);
   world_paused_.store(false, std::memory_order_release);
 }
 

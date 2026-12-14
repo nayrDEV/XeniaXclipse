@@ -68,6 +68,14 @@ object XboxInputMap {
         return isPad || isStick
     }
 
+    /** On-screen controls yield to the menu, system dialogs, and any attached physical gamepad. */
+    fun shouldShowTouchControls(
+        showTouchControls: Boolean,
+        menuOpen: Boolean,
+        systemDialogOpen: Boolean,
+        hardwareControllerConnected: Boolean,
+    ): Boolean = showTouchControls && !menuOpen && !systemDialogOpen && !hardwareControllerConnected
+
     fun handleKeyEvent(
         event: KeyEvent,
         emit: (keyCode: Int, pressed: Boolean, value: Int) -> Unit,

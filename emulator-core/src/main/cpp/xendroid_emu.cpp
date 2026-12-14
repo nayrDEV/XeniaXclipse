@@ -180,9 +180,8 @@ namespace ae{
         return boot_failure_reason;
     }
 
-    // UI-thread ANR timeout budgets (well below Android's 5 s ANR window).
+    // UI-thread ANR timeout budget (well below Android's 5 s ANR window).
     constexpr int64_t kSurfaceDetachTimeoutMs = 2500;
-    constexpr int64_t kLifecyclePauseTimeoutMs = 2000;
 
     static std::atomic<clockid_t> g_ui_cond_clock_id{CLOCK_REALTIME};
 
@@ -226,7 +225,7 @@ namespace ae{
 
         // Returns the latest queued paused target while any command is still
         // pending or executing on the serialized worker, preventing
-        // ae::is_paused() from returning stale state after a UI-thread timeout.
+        // ae::is_paused() from returning stale state before the worker runs.
         std::optional<bool> PendingDesiredPaused() {
             std::lock_guard<std::mutex> lk(mutex_);
             if (completed_seq_ < enqueued_seq_) {
@@ -235,37 +234,19 @@ namespace ae{
             return std::nullopt;
         }
 
-        bool Request(xe::Emulator* emu, bool pause, int64_t timeout_ms) {
-            if (!emu) return true;
-            uint64_t ticket = 0;
+        // Fire-and-forget: JNI lifecycle calls come from the Android UI thread
+        // and must never wait on guest parking or a stuck audio/GPU fence
+        // (that wait was the "Sair" / menu ANR). Pause and Resume still execute
+        // strictly in FIFO order on the dedicated lifecycle worker.
+        void Post(xe::Emulator* emu, bool pause) {
+            if (!emu) return;
             {
                 std::lock_guard<std::mutex> lk(mutex_);
-                ticket = ++enqueued_seq_;
+                const uint64_t ticket = ++enqueued_seq_;
                 last_enqueued_paused_ = pause;
                 queue_.push_back(Command{emu, pause, ticket});
             }
             worker_cv_.notify_one();
-
-            const auto deadline = std::chrono::steady_clock::now() +
-                                  std::chrono::milliseconds(timeout_ms);
-            std::unique_lock<std::mutex> lk(mutex_);
-            const bool done = done_cv_.wait_until(
-                lk, deadline, [&]() { return completed_seq_ >= ticket; });
-            if (!done) {
-                XELOGW(
-                    "ae::{}: timed out after {} ms waiting for Emulator::{} "
-                    "(ticket={}, completed={}); continuing asynchronously to "
-                    "avoid Android UI-thread ANR",
-                    pause ? "pause" : "resume", timeout_ms,
-                    pause ? "Pause" : "Resume", ticket, completed_seq_);
-                __android_log_print(
-                    ANDROID_LOG_WARN, "XendroidLifecycle",
-                    "ae::%s timed out after %lld ms (ticket=%llu completed=%llu)",
-                    pause ? "pause" : "resume", static_cast<long long>(timeout_ms),
-                    static_cast<unsigned long long>(ticket),
-                    static_cast<unsigned long long>(completed_seq_));
-            }
-            return done;
         }
 
      private:
@@ -304,14 +285,12 @@ namespace ae{
                     std::lock_guard<std::mutex> lk(mutex_);
                     completed_seq_ = cmd.seq;
                 }
-                done_cv_.notify_all();
             }
         }
 
         static inline std::atomic<LifecyclePauseController*> instance_ptr_{nullptr};
         std::mutex mutex_;
         std::condition_variable worker_cv_;
-        std::condition_variable done_cv_;
         std::deque<Command> queue_;
         uint64_t enqueued_seq_ = 0;
         uint64_t completed_seq_ = 0;
@@ -1299,24 +1278,22 @@ namespace ae{
         return emulator->patcher()->ModuleHashes(emulator->title_id());
     }
     void pause(){
-        // Serialized off-UI-thread pause with a bounded ANR-safe timeout
-        // (kLifecyclePauseTimeoutMs). The dedicated worker is never the audio
-        // worker, GPU worker, or a guest XThread, and executes Pause/Resume in
-        // strict FIFO order serialized with xsav_op_mutex so an async pause
-        // can never race with Resume(), XSAV save/restore, or ae::shutdown().
+        // Fire-and-forget off the Android UI thread: the dedicated worker
+        // executes Pause/Resume in strict FIFO order serialized with
+        // xsav_op_mutex, so a slow guest park never blocks input dispatch/ANR.
         if(g_windowed_app_ref && g_windowed_app_ref->emu &&
            !shutting_down.load(std::memory_order_acquire) &&
            subsystems_ready.load(std::memory_order_acquire)) {
-            LifecyclePauseController::Instance().Request(
-                g_windowed_app_ref->emu.get(), true, kLifecyclePauseTimeoutMs);
+            LifecyclePauseController::Instance().Post(
+                g_windowed_app_ref->emu.get(), true);
         }
     }
     void resume(){
         if(g_windowed_app_ref && g_windowed_app_ref->emu &&
            !shutting_down.load(std::memory_order_acquire) &&
            subsystems_ready.load(std::memory_order_acquire)) {
-            LifecyclePauseController::Instance().Request(
-                g_windowed_app_ref->emu.get(), false, kLifecyclePauseTimeoutMs);
+            LifecyclePauseController::Instance().Post(
+                g_windowed_app_ref->emu.get(), false);
         }
     }
     void shutdown(){

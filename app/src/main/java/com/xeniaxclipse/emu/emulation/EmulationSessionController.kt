@@ -170,21 +170,26 @@ class EmulationSessionController(
     }
 
     fun onSurfaceChanged(width: Int, height: Int) {
+        if (quitRequested.get()) return
         if (width > 0 && height > 0) {
             runCatching { Emulator.get?.change_surface(width, height) }
         }
     }
 
     fun onSurfaceDestroyed() {
+        if (quitRequested.get()) return
         runCatching { Emulator.get?.setup_surface(null) }
     }
 
     fun setPaused(paused: Boolean) {
+        if (quitRequested.get()) return
         val core = Emulator.get ?: return
         runCatching {
             if (paused) core.pause() else core.resume()
         }
     }
+
+    fun isQuitting(): Boolean = quitRequested.get()
 
     fun isPaused(): Boolean = runCatching { Emulator.get?.is_paused() == true }.getOrDefault(false)
 
@@ -230,7 +235,16 @@ class EmulationSessionController(
         runCatching { Emulator.get?.keyboard_cancel_all() }
         runCatching { Emulator.get?.msgbox_cancel_all() }
         runCatching { Emulator.get?.disc_cancel_all() }
-        runCatching { Emulator.get?.quit() }
+        // Native shutdown waits for guest CPUs/audio/GPU teardown and may
+        // block on a stuck pause barrier. Never run it on the Android UI
+        // thread: signal quit from a daemon worker and let finish()/onDestroy
+        // tear the isolated :emu process down without an ANR dialog.
+        val core = Emulator.get
+        if (core != null) {
+            thread(name = "XeniaXclipseQuit", isDaemon = true) {
+                runCatching { core.quit() }
+            }
+        }
     }
 
     private fun buildLaunchArgs(): Array<String> = arrayOf(

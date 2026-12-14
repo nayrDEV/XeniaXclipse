@@ -564,7 +564,7 @@ object SettingRegistry {
             section = SECTION_XCLIPSE,
             key = KEY_SHOW_TOUCH_CONTROLS,
             title = "Controles Virtuais na Tela",
-            summary = "Mostra gamepad touch Xbox 360 sobre o vídeo",
+            summary = "Mostra gamepad touch Xbox 360 sobre o vídeo (oculta automaticamente com controle físico conectado)",
             category = SettingCategory.Overlay,
             defaultValue = true,
             showInQuickMenu = true,

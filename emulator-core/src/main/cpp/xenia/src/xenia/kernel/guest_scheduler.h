@@ -333,6 +333,12 @@ class GuestScheduler {
   void Pause();
   void Resume();
   bool is_paused() const { return world_paused_.load(std::memory_order_acquire); }
+  // True when the last Pause() timed out waiting for uncheckpointable CPUs
+  // (IRQL >= 2 / guest spin wait) and parked only the checkpointable ones.
+  // XSAV must reject a snapshot taken in that state.
+  bool pause_partial() const {
+    return pause_partial_.load(std::memory_order_acquire);
+  }
   // Detaches and reclaims all cooperative fibers while paused for in-process restore.
   void PrepareForRestore();
   // Re-links a restored cooperative fiber into ready/suspended queues post-memory restore.
@@ -735,6 +741,7 @@ class GuestScheduler {
   std::atomic<bool> stop_world_requested_{false};
   std::atomic<bool> watchdog_paused_{false};
   std::atomic<bool> io_paused_{false};
+  std::atomic<bool> pause_partial_{false};
   std::atomic<uint32_t> pause_parked_count_{0};
   std::atomic<bool> io_worker_busy_{false};
   std::atomic<bool> io_worker_parked_{false};

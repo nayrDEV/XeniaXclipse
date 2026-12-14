@@ -2001,6 +2001,17 @@ bool Emulator::SaveToStream(ByteStream* stream) {
   if (!was_paused) {
     Pause();
   }
+  if (kernel_state_ && kernel_state_->guest_scheduler() &&
+      kernel_state_->guest_scheduler()->pause_partial()) {
+    XELOGE(
+        "Emulator::SaveToStream: aborting because some guest CPUs could not "
+        "be parked for a race-free checkpoint");
+    last_xsav_op_status_ = XsavOpStatus::kNotReady;
+    if (!was_paused) {
+      Resume();
+    }
+    return false;
+  }
   if (!audio_system_->WaitForWorkerParkedForCheckpoint(
           std::chrono::milliseconds(1000))) {
     XELOGE(
@@ -2227,6 +2238,17 @@ bool Emulator::RestoreFromStream(ByteStream* stream) {
   const bool was_paused = paused_.load(std::memory_order_acquire);
   if (!was_paused) {
     Pause();
+  }
+  if (kernel_state_ && kernel_state_->guest_scheduler() &&
+      kernel_state_->guest_scheduler()->pause_partial()) {
+    XELOGE(
+        "Emulator::RestoreFromStream: aborting because some guest CPUs could "
+        "not be parked for a race-free restore");
+    last_xsav_op_status_ = XsavOpStatus::kNotReady;
+    if (!was_paused) {
+      Resume();
+    }
+    return false;
   }
 
   // Wait for Audio Worker to park BEFORE acquiring global_critical_region or
@@ -2636,6 +2658,17 @@ Emulator::XsavOpStatus Emulator::RestoreFromFileWithUndo(
   const bool was_paused = paused_.load(std::memory_order_acquire);
   if (!was_paused) {
     Pause();
+  }
+  if (kernel_state_ && kernel_state_->guest_scheduler() &&
+      kernel_state_->guest_scheduler()->pause_partial()) {
+    XELOGE(
+        "Emulator::RestoreFromFileWithUndo: aborting because some guest CPUs "
+        "could not be parked for a race-free restore");
+    last_xsav_op_status_ = XsavOpStatus::kNotReady;
+    if (!was_paused) {
+      Resume();
+    }
+    return XsavOpStatus::kNotReady;
   }
   if (!audio_system_->WaitForWorkerParkedForCheckpoint(
           std::chrono::milliseconds(1000))) {

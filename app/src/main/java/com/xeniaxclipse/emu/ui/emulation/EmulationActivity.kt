@@ -2,6 +2,7 @@ package com.xeniaxclipse.emu.ui.emulation
 
 import android.content.Context
 import android.content.Intent
+import android.hardware.input.InputManager
 import android.os.Bundle
 import android.os.Process
 import android.view.KeyEvent
@@ -68,10 +69,33 @@ import java.util.Locale
 class EmulationActivity : ComponentActivity() {
     private lateinit var controller: EmulationSessionController
     private var menuOpen by mutableStateOf(false)
+    private var hardwareControllerConnected by mutableStateOf(false)
     @Volatile
     private var systemDialogOpen: Boolean = false
     private var gamePath: String = ""
     private var titleId: String = ""
+
+    private val inputManager by lazy {
+        getSystemService(Context.INPUT_SERVICE) as InputManager
+    }
+
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = refreshHardwareControllerState()
+        override fun onInputDeviceRemoved(deviceId: Int) = refreshHardwareControllerState()
+        override fun onInputDeviceChanged(deviceId: Int) = refreshHardwareControllerState()
+    }
+
+    private fun refreshHardwareControllerState() {
+        val connected = runCatching {
+            inputManager.inputDeviceIds.any { id ->
+                val device = inputManager.getInputDevice(id)
+                device != null && !device.isVirtual && XboxInputMap.isGamepadDevice(device)
+            }
+        }.getOrDefault(false)
+        if (hardwareControllerConnected != connected) {
+            hardwareControllerConnected = connected
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +108,9 @@ class EmulationActivity : ComponentActivity() {
             finish()
             return
         }
+
+        refreshHardwareControllerState()
+        runCatching { inputManager.registerInputDeviceListener(inputDeviceListener, null) }
 
         val container = (application as XeniaXclipseApp).container
         controller = EmulationSessionController(
@@ -140,7 +167,8 @@ class EmulationActivity : ComponentActivity() {
                         onSurfaceDestroyed = { controller.onSurfaceDestroyed() },
                     )
 
-                    if (showTouch && !menuOpen && !hasSystemDialog) {
+                    if (XboxInputMap.shouldShowTouchControls(
+                            showTouch, menuOpen, hasSystemDialog, hardwareControllerConnected)) {
                         GamepadOverlay(
                             controls = touchLayout,
                             opacity = 0.65f,
@@ -232,8 +260,10 @@ class EmulationActivity : ComponentActivity() {
             controller.setPaused(menuOpen)
             return true
         }
-        if (!menuOpen && XboxInputMap.isGamepadDevice(event.device)) {
-            if (XboxInputMap.handleKeyEvent(event) { c, p, v -> controller.dispatchKey(c, p, v) }) {
+        if (XboxInputMap.isGamepadDevice(event.device)) {
+            if (!hardwareControllerConnected) hardwareControllerConnected = true
+            if (!menuOpen &&
+                XboxInputMap.handleKeyEvent(event) { c, p, v -> controller.dispatchKey(c, p, v) }) {
                 return true
             }
         }
@@ -241,8 +271,10 @@ class EmulationActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!menuOpen && !systemDialogOpen && XboxInputMap.isGamepadDevice(event.device)) {
-            if (XboxInputMap.handleMotionEvent(event) { c, p, v -> controller.dispatchKey(c, p, v) }) {
+        if (XboxInputMap.isGamepadDevice(event.device)) {
+            if (!hardwareControllerConnected) hardwareControllerConnected = true
+            if (!menuOpen && !systemDialogOpen &&
+                XboxInputMap.handleMotionEvent(event) { c, p, v -> controller.dispatchKey(c, p, v) }) {
                 return true
             }
         }
@@ -251,16 +283,22 @@ class EmulationActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (::controller.isInitialized) controller.setPaused(true)
+        runCatching { inputManager.unregisterInputDeviceListener(inputDeviceListener) }
+        if (::controller.isInitialized && !controller.isQuitting()) controller.setPaused(true)
     }
 
     override fun onResume() {
         super.onResume()
         enableImmersiveMode()
-        if (::controller.isInitialized && !menuOpen) controller.setPaused(false)
+        refreshHardwareControllerState()
+        runCatching { inputManager.registerInputDeviceListener(inputDeviceListener, null) }
+        if (::controller.isInitialized && !menuOpen && !controller.isQuitting()) {
+            controller.setPaused(false)
+        }
     }
 
     override fun onDestroy() {
+        runCatching { inputManager.unregisterInputDeviceListener(inputDeviceListener) }
         super.onDestroy()
         if (::controller.isInitialized) controller.stopAndQuit()
         if (isFinishing) {
