@@ -3118,6 +3118,7 @@ class VulkanCommandProcessor final : public CommandProcessor {
     bool shader_32bit_index_dma = false;
     bool host_builtin_index_dma = false;
     bool has_host_depth_polygon_offset = false;
+    bool is_tessellated = false;
     uint32_t draw_scale_x = 0;
     uint32_t draw_scale_y = 0;
     uint32_t rb_surface_info = 0;

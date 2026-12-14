@@ -449,9 +449,11 @@ uint32_t TextureCache::GuestToHostSwizzle(uint32_t guest_swizzle,
 void TextureCache::RequestTextures(uint32_t used_texture_mask) {
   const auto& regs = register_file();
 
-  // Clear the aggregate flag, but invalidate only actually used outdated
-  // bindings below to avoid resyncing all slots on unrelated texture updates.
-  texture_became_outdated_.exchange(false, std::memory_order_acquire);
+  // Clear the aggregate flag only when set (avoids an exclusive atomic RMW on
+  // every draw), while still invalidating any previously outdated used slots.
+  if (XE_UNLIKELY(texture_became_outdated_.load(std::memory_order_relaxed))) {
+    texture_became_outdated_.exchange(false, std::memory_order_acquire);
+  }
   InvalidateUsedOutdatedBindings(used_texture_mask);
 
   // Update the texture keys and the textures.

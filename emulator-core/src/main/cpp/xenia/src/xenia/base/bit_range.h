@@ -128,6 +128,32 @@ void SetRange(Block* bits, size_t first, size_t length) {
   bits[block_last] |= set_last;
 }
 
+// Returns a 64-bit mask with bits [bit_first, bit_last] inclusive set
+// (requires 0 <= bit_first <= bit_last <= 63).
+constexpr uint64_t BlockRangeMask64(uint32_t bit_first, uint32_t bit_last) {
+  uint64_t mask = ~((uint64_t(1) << bit_first) - 1);
+  if (bit_last != 63u) {
+    mask &= (uint64_t(1) << (bit_last + 1u)) - 1;
+  }
+  return mask;
+}
+
+// Returns true iff every bit in [first, last_incl] inclusive is 1.
+inline bool AllSetInRange64(const uint64_t* bits, uint32_t first,
+                            uint32_t last_incl) {
+  const uint32_t block_first = first >> 6;
+  const uint32_t block_last = last_incl >> 6;
+  for (uint32_t b = block_first; b <= block_last; ++b) {
+    const uint32_t lo = (b == block_first) ? (first & 63u) : 0u;
+    const uint32_t hi = (b == block_last) ? (last_incl & 63u) : 63u;
+    const uint64_t mask = BlockRangeMask64(lo, hi);
+    if ((bits[b] & mask) != mask) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace bit_range
 }  // namespace xe
 

@@ -118,11 +118,12 @@ constexpr bool RangeHasMandatoryWriteSideEffect(uint32_t start_index,
          overlaps(kRegDcLutRwIndex, kRegDcLut30Color);
 }
 
-// Returns true iff changing `reg_index` invalidates kConstantBufferSystem
-// (mirrors VulkanCommandProcessor::WritePossiblySpecialRegistersFromMem).
+// Returns true iff changing `reg_index` invalidates kConstantBufferSystem.
+// Excludes VGT_DMA_SIZE (not part of SystemConstants) and VGT_MIN/MAX_VTX_INDX
+// (tessellation-only; UpdateSystemConstantValues diffs and dirties them when a
+// tessellated draw actually runs).
 constexpr bool AffectsSystemConstantBuffer(uint32_t reg_index) noexcept {
-  return (reg_index >= kRegVgtMaxVtxIndx && reg_index <= kRegVgtIndxOffset) ||
-         reg_index == kRegVgtDmaSize || reg_index == kRegPaClClipCntl ||
+  return reg_index == kRegVgtIndxOffset || reg_index == kRegPaClClipCntl ||
          reg_index == kRegVgtHosMaxTessLevel ||
          reg_index == kRegVgtHosMinTessLevel ||
          (reg_index >= kRegPaClUcp0X && reg_index <= kRegPaClUcp5W);

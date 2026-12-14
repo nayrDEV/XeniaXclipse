@@ -3843,6 +3843,11 @@ void VulkanCommandProcessor::WriteShaderConstantsFromMem(
     const bool check_pixel =
         frame_open_ &&
         (current_constant_buffers_up_to_date_ & kFloatPixelBit) != 0;
+    if (!check_vertex && !check_pixel) {
+      xe::copy_and_swap_32_unaligned(&register_file_->values[start_index], base,
+                                     num_registers);
+      return;
+    }
     const draw_cuts::FloatConstantWriteResult write_result =
         draw_cuts::CopySwapAndTrackFloatConstants(
             &register_file_->values[start_index], base, start_index,
@@ -4021,16 +4026,12 @@ void VulkanCommandProcessor::WritePossiblySpecialRegistersFromMem(
          (XE_GPU_REG_DC_LUT_30_COLOR - XE_GPU_REG_DC_LUT_RW_INDEX));
     if (expr != 0) {
       HandleSpecialRegisterWrite(index, value);
-    } else if (index == XE_GPU_REG_VGT_MAX_VTX_INDX ||
-             index == XE_GPU_REG_VGT_MIN_VTX_INDX ||
-             index == XE_GPU_REG_VGT_INDX_OFFSET ||
-             index == XE_GPU_REG_VGT_DMA_SIZE ||
-             index == XE_GPU_REG_VGT_HOS_MAX_TESS_LEVEL ||
-             index == XE_GPU_REG_VGT_HOS_MIN_TESS_LEVEL) {
-    // Tessellation factor range and index parameters are in the system
-    // constants buffer.
-    current_constant_buffers_up_to_date_ &=
-        ~(UINT32_C(1) << SpirvShaderTranslator::kConstantBufferSystem);
+    } else if (index == XE_GPU_REG_VGT_INDX_OFFSET ||
+               index == XE_GPU_REG_VGT_HOS_MAX_TESS_LEVEL ||
+               index == XE_GPU_REG_VGT_HOS_MIN_TESS_LEVEL) {
+      // Index offset and tessellation factor range are in system constants.
+      current_constant_buffers_up_to_date_ &=
+          ~(UINT32_C(1) << SpirvShaderTranslator::kConstantBufferSystem);
   } else if ((index >= XE_GPU_REG_PA_CL_UCP_0_X &&
               index <= XE_GPU_REG_PA_CL_UCP_5_W) ||
              index == XE_GPU_REG_PA_CL_CLIP_CNTL) {
@@ -10020,13 +10021,10 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type,
     if (vfetch_current_queued) {
       PassEndReasonScope pass_end_reason_scope(*this,
                                                PassEndReason::kSharedMemory);
-      // Pre-acquire the critical region so we're not repeatedly re-acquiring
-      // it in RequestRange - SharedMemory tracks dirty pages and only uploads
-      // what actually changed, making redundant calls cheap under a hoisted
-      // lock.
-      auto shared_memory_request_range_hoisted =
-          global_critical_region::Acquire();
-
+      // Do not unconditionally acquire global_critical_region_ here: when all
+      // vertex buffer pages are already valid and marked used in the current
+      // submission, RequestRange takes its lock-free fast path without
+      // contending with guest CPU threads.
       for (uint32_t i = 0; i < vfetch_current_queued; ++i) {
         if (!shared_memory_->RequestRange(vfetch_addresses[i] << 2,
                                           vfetch_sizes[i] << 2) &&
@@ -15153,6 +15151,8 @@ void VulkanCommandProcessor::UpdateSystemConstantValues(
     zpd_fsi_counter_index = zpd_active_query_index_;
   }
   const uint64_t tex_usage_gen = texture_cache_->texture_usage_generation();
+  const bool is_tessellated_draw = Shader::IsHostVertexShaderTypeDomain(
+      primitive_processing_result.host_vertex_shader_type);
   if (!memoize) {
     if (sysconst_memo_.valid) {
       sysconst_memo_.valid = false;
@@ -15160,6 +15160,9 @@ void VulkanCommandProcessor::UpdateSystemConstantValues(
     }
   } else if (sysconst_memo_.valid) {
     dirty_groups = sysconst_dirty_tracker_.dirty_mask();
+    if (is_tessellated_draw && !sysconst_memo_.is_tessellated) {
+      dirty_groups |= draw_cuts::kSysConstGroupTess;
+    }
     if (edram_fragment_shader_interlock != sysconst_memo_.edram_fsi) {
       dirty_groups |= draw_cuts::kSysConstGroupFlags |
                       draw_cuts::kSysConstGroupColorExpBias |
@@ -15382,21 +15385,29 @@ void VulkanCommandProcessor::UpdateSystemConstantValues(
         primitive_processing_result.guest_index_base;
   }
 
-  // Guest-side vertex index count, used for bounds-safe shared-memory loads in
-  // VS expansion (kPointListAsTriangleStrip / kRectangleListAsTriangleStrip)
-  // and in the full 32-bit index DMA load path. Out-of-bounds lanes read 0
-  // instead of random memory, which otherwise produces scattered/skewed
-  // geometry when expansion fans out past the guest draw count.
+  // Guest-side vertex index count: only read by VS expansion draws, compute
+  // memexport VS, or shader-side 32-bit index loads (!fullDrawIndexUint32).
+  // Skipping updates on normal triangle draws avoids dirtying the 704-byte
+  // SystemConstants UBO on every draw-count change.
   const bool is_vs_expansion_draw =
       primitive_processing_result.host_vertex_shader_type ==
           Shader::HostVertexShaderType::kPointListAsTriangleStrip ||
       primitive_processing_result.host_vertex_shader_type ==
           Shader::HostVertexShaderType::kRectangleListAsTriangleStrip;
-  const uint32_t vertex_index_count =
-      is_vs_expansion_draw ? primitive_processing_result.guest_draw_vertex_count
-                           : primitive_processing_result.host_draw_vertex_count;
-  dirty |= system_constants_.vertex_index_count != vertex_index_count;
-  system_constants_.vertex_index_count = vertex_index_count;
+  const bool needs_vertex_index_count =
+      is_vs_expansion_draw ||
+      primitive_processing_result.host_vertex_shader_type ==
+          Shader::HostVertexShaderType::kMemExportCompute ||
+      !GetVulkanDevice()->properties().fullDrawIndexUint32 ||
+      shader_32bit_index_dma;
+  if (needs_vertex_index_count) {
+    const uint32_t vertex_index_count =
+        is_vs_expansion_draw
+            ? primitive_processing_result.guest_draw_vertex_count
+            : primitive_processing_result.host_draw_vertex_count;
+    dirty |= system_constants_.vertex_index_count != vertex_index_count;
+    system_constants_.vertex_index_count = vertex_index_count;
+  }
 
   // Index or tessellation edge factor buffer endianness.
   dirty |= system_constants_.vertex_index_endian !=
@@ -15456,9 +15467,10 @@ void VulkanCommandProcessor::UpdateSystemConstantValues(
     }
   }
 
-  // Tessellation constants. The factor range has 1.0 added per Xbox 360 docs.
-  // fractional_even partitioning needs a minimum of 2.0.
-  if (dirty_groups & draw_cuts::kSysConstGroupTess) {
+  // Tessellation constants (only read by domain/hull/tessellation VS shaders).
+  // Gating on is_tessellated_draw prevents VGT_MIN/MAX_VTX_INDX updates on
+  // normal indexed draws from dirtying the 704-byte SystemConstants UBO.
+  if (is_tessellated_draw && (dirty_groups & draw_cuts::kSysConstGroupTess)) {
     float tess_min = regs.Get<float>(XE_GPU_REG_VGT_HOS_MIN_TESS_LEVEL) + 1.0f;
     float tess_max = regs.Get<float>(XE_GPU_REG_VGT_HOS_MAX_TESS_LEVEL) + 1.0f;
     dirty |= system_constants_.tessellation_factor_range[0] != tess_min;
@@ -15590,10 +15602,12 @@ void VulkanCommandProcessor::UpdateSystemConstantValues(
       }
     }
 
-    // Textures resolution scaled - which textures are from scaled resolve
-    // operations.
+    // Textures resolution scaled - preserve bits outside used_texture_mask so
+    // switching between draws with different texture masks doesn't spuriously
+    // dirty the 704-byte SystemConstants UBO.
     {
-      uint32_t textures_resolved = 0;
+      uint32_t textures_resolved =
+          system_constants_.textures_resolved & ~used_texture_mask;
       uint32_t textures_remaining = used_texture_mask;
       uint32_t texture_index;
       while (xe::bit_scan_forward(textures_remaining, &texture_index)) {
@@ -15682,6 +15696,7 @@ void VulkanCommandProcessor::UpdateSystemConstantValues(
         primitive_processing_result.host_shader_index_endian;
     sysconst_memo_.viewport_xy_extent[0] = viewport_info.xy_extent[0];
     sysconst_memo_.viewport_xy_extent[1] = viewport_info.xy_extent[1];
+    sysconst_memo_.is_tessellated = is_tessellated_draw;
   }
 
   if (dirty) {

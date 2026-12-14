@@ -23,6 +23,7 @@
 #include "third_party/fmt/include/fmt/format.h"
 #include "third_party/lz4/lz4.h"
 #include "xenia/base/assert.h"
+#include "xenia/base/bit_range.h"
 #include "xenia/base/byte_stream.h"
 #include "xenia/base/clock.h"
 #include "xenia/base/cvar.h"
@@ -1074,15 +1075,20 @@ void Memory::EnablePhysicalMemoryAccessCallbacks(
     // ordered after MarkArmed (zero TOCTOU window).
     physical_read_watch_armed_.MarkArmed(physical_address, length, consumer);
   }
-  heaps_.vA0000000.EnableAccessCallbacks(physical_address, length,
-                                         enable_invalidation_notifications,
-                                         enable_data_providers);
-  heaps_.vC0000000.EnableAccessCallbacks(physical_address, length,
-                                         enable_invalidation_notifications,
-                                         enable_data_providers);
-  heaps_.vE0000000.EnableAccessCallbacks(physical_address, length,
-                                         enable_invalidation_notifications,
-                                         enable_data_providers);
+  {
+    // Acquire global_critical_region_ once across all three physical alias
+    // heaps instead of 3 separate lock/unlock round trips.
+    auto global_lock = global_critical_region_.Acquire();
+    heaps_.vA0000000.EnableAccessCallbacks(physical_address, length,
+                                           enable_invalidation_notifications,
+                                           enable_data_providers);
+    heaps_.vC0000000.EnableAccessCallbacks(physical_address, length,
+                                           enable_invalidation_notifications,
+                                           enable_data_providers);
+    heaps_.vE0000000.EnableAccessCallbacks(physical_address, length,
+                                           enable_invalidation_notifications,
+                                           enable_data_providers);
+  }
   // TODO(has207): read watches don't reach the user mode views.
   if (enable_invalidation_notifications && user_virtual_membase()) {
     WatchUserWrites(physical_address, length);
@@ -3733,6 +3739,12 @@ void PhysicalHeap::EnableAccessCallbacks(uint32_t physical_address,
                             : xe::memory::PageAccess::kReadOnly;
 
   auto global_lock = global_critical_region_.Acquire();
+  // When no pages are allocated in this physical alias heap, every page's
+  // SystemPageGuestAccess() is kNoAccess, so write-watch arming (which never
+  // falls back to parent_heap_) is an exact no-op.
+  if (!enable_data_providers && unreserved_page_count_ == page_table_.size()) {
+    return;
+  }
   if (enable_invalidation_notifications) {
     if (enable_data_providers) {
       EnableAccessCallbacksInner<true, true>(system_page_first,
@@ -3792,16 +3804,18 @@ XE_NOINLINE void PhysicalHeap::EnableAccessCallbacksInner(
   // in this loop, but very little spent actually calling Protect
   uint32_t i = system_page_first;
   for (; i <= system_page_last; ++i) {
-    // A whole block of 64 pages already watched for everything requested
-    // needs nothing per page (the GPU re-enables the callbacks of the ranges
-    // it uses after every resolve and upload; most are still watched): close
-    // the pending protection run and skip it.
-    if (!(i & 63) && system_page_last - i >= 63) {
+    // Skip any full or partial 64-page block whose requested pages are all
+    // already watched (covers <256 KiB VBs/IBs/shaders/small textures and
+    // unaligned heads/tails in O(1) without probing cold page_table_ entries).
+    if (!(i & 63) || i == system_page_first) {
+      const uint32_t block_end = std::min(system_page_last, i | 63u);
+      const uint64_t block_mask =
+          xe::bit_range::BlockRangeMask64(i & 63u, block_end & 63u);
       const SystemPageFlagsBlock& whole_block = sys_page_flags[i >> 6];
       if ((!enable_invalidation_notifications ||
-           whole_block.notify_on_invalidation == UINT64_MAX) &&
+           (whole_block.notify_on_invalidation & block_mask) == block_mask) &&
           (!enable_data_providers ||
-           whole_block.notify_on_read == UINT64_MAX)) {
+           (whole_block.notify_on_read & block_mask) == block_mask)) {
         if (protect_system_page_first != UINT32_MAX) {
           xe::memory::Protect(
               protect_base + (protect_system_page_first << system_page_shift_),
@@ -3810,7 +3824,7 @@ XE_NOINLINE void PhysicalHeap::EnableAccessCallbacksInner(
           CountAccessCallbackProtect(false, i - protect_system_page_first);
           protect_system_page_first = UINT32_MAX;
         }
-        i += 63;
+        i = block_end;
         continue;
       }
     }

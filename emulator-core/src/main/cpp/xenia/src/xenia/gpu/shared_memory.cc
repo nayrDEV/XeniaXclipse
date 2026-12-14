@@ -302,24 +302,30 @@ void SharedMemory::MarkRangeUsedInSubmission(uint32_t start, uint32_t length) {
     return;
   }
   length = std::min(length, kBufferSize - start);
-  NoteByteRangeUsedByGpu(start, length);
   if (system_page_flags_used_in_submission_.empty()) {
+    NoteByteRangeUsedByGpu(start, length);
     return;
   }
   const uint32_t page_first = start >> page_size_log2_;
   const uint32_t page_last = (start + length - 1) >> page_size_log2_;
+  // Lock-free pre-check: the GPU command thread is the sole writer of
+  // system_page_flags_used_in_submission_ within a submission (bits transition
+  // monotonically 0 -> 1 until OpenSubmission resets them under lock). Skip
+  // both NoteByteRangeUsedByGpu and global_critical_region_ when already set.
+  if (xe::bit_range::AllSetInRange64(
+          system_page_flags_used_in_submission_.data(), page_first,
+          page_last)) {
+    return;
+  }
+  NoteByteRangeUsedByGpu(start, length);
   const uint32_t block_first = page_first >> 6;
   const uint32_t block_last = page_last >> 6;
   auto global_lock = global_critical_region_.Acquire();
   for (uint32_t b = block_first; b <= block_last; ++b) {
-    uint64_t mask = UINT64_MAX;
-    if (b == block_first) {
-      mask &= ~((uint64_t(1) << (page_first & 63)) - 1);
-    }
-    if (b == block_last && (page_last & 63) != 63) {
-      mask &= (uint64_t(1) << ((page_last & 63) + 1)) - 1;
-    }
-    system_page_flags_used_in_submission_[b] |= mask;
+    const uint32_t lo = (b == block_first) ? (page_first & 63u) : 0u;
+    const uint32_t hi = (b == block_last) ? (page_last & 63u) : 63u;
+    system_page_flags_used_in_submission_[b] |=
+        xe::bit_range::BlockRangeMask64(lo, hi);
   }
 }
 

@@ -118,7 +118,6 @@ bool VulkanSharedMemory::Initialize() {
   }
 
   PollZeroCopyUploadProperty();
-  zero_copy_submission_tracker_.Initialize(kBufferSizeLog2);
   zero_copy_prop_poll_counter_ = 0;
 
   const ui::vulkan::VulkanDevice* const vulkan_device =
@@ -510,6 +509,9 @@ bool VulkanSharedMemory::Initialize() {
                           &mapped_data) == VK_SUCCESS) {
         host_mapped_data_ = static_cast<uint8_t*>(mapped_data);
         host_mapped_coherent_ = buffer_host_coherent;
+        // PartitionZeroCopySpans only reads zero_copy_submission_tracker_ in
+        // dense host-mapped mode (!zero_copy_ && host_mapped_data_ != nullptr).
+        zero_copy_submission_tracker_.Initialize(kBufferSizeLog2);
         XELOGGPU(
             "Shared memory: buffer is host-mapped for direct readback "
             "(readback_resolve=uma available), coherent={}",
@@ -1241,7 +1243,9 @@ void VulkanSharedMemory::PollZeroCopyUploadProperty() {
 
 void VulkanSharedMemory::NoteByteRangeUsedByGpu(uint32_t start,
                                                 uint32_t length) {
-  if (!length || start >= kBufferSize) {
+  if (zero_copy_ || !host_mapped_data_ ||
+      !cvars::vulkan_shared_memory_zero_copy_upload || !length ||
+      start >= kBufferSize) {
     return;
   }
   length = std::min(length, kBufferSize - start);

@@ -1001,6 +1001,9 @@ static const Quirk kHostExactDefaults[] = {
     {0, "vulkan_direct_host_resolve_depth_owned_rects", true,
      "drop stale aliased color padding tiles from owned depth resolves on RADV",
      IsMesaRadvDriver},
+    {0, "vulkan_memoize_system_constants", true,
+     "memoize UpdateSystemConstantValues dirty groups on RADV/Xclipse",
+     IsMesaRadvDriver},
 };
 
 static bool CanApplyHostDefault(

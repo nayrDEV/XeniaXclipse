@@ -28,16 +28,15 @@ Baseado em capturas reais de `simpleperf record -e cpu-cycles:u` no Galaxy A55 (
 ## 2. Ranking Priorizado Consolidado (Todos os Subsistemas)
 
 Legenda de status:
-- **✅ CORRIGIDO (Mordida 6)** — implementado e validado nesta rodada.
-- **🔧 ALVO MORDIDA 7** — próximo lote imediato (`GPU Commands` CPU replay).
+- **✅ CORRIGIDO (Mordida 6 / 7)** — implementado e validado em hardware no Galaxy A55.
 - **📋 BACKLOG v0.2+** — documentado com plano exato para próximas iterações.
 
 | ID | Subsistema | Achado | Impacto | Dif. (0–10) | Risco | Status |
 |---|---|---|---|---:|---|---|
 | **K1** | Kernel / Base | `XEvent::RecordSetter` + `XObject::RecordCooperativeSignal` + `Clock` (`clock_source_raw=false`, GCD em toda query) | **Muito Alto** | 3 | Baixo | ✅ Mordida 6 (parcial: falta `cooperative_waiter_count_` em `WakeForSignal`) |
-| **G3** | GPU / SHM | `NoteByteRangeUsedByGpu` 1 MiB inútil + `MarkRangeUsedInSubmission` lock incondicional + `IssueDraw` VB lock | **Muito Alto** | 3 | Baixo | 🔧 Mordida 7 |
-| **G1** | GPU / Vulkan | `SystemConstants` (704 B) dirty em quase todo draw (`vertex_index_count`, `tessellation_*`, `textures_resolved`, `VGT_DMA_SIZE`) | **Alto** | 3 | Baixo | 🔧 Mordida 7 |
-| **G2+G7** | GPU / Vulkan | 4 cvars CPU draw-cut off por default (`shader_load_watch_cache`, `skip_redundant_float_consts`, `memoize_sysconst`, `pm4_noop_reg_filter_4wide`) + 2 bugs internos + `VerifyUnwatchedPages` / `TryPreswap16BitIndices` | **Alto** | 2–4 | Baixo | 🔧 Mordida 7 (cvars + 2 bugs) / 📋 resto |
+| **G3** | GPU / SHM | `NoteByteRangeUsedByGpu` 1 MiB inútil + `MarkRangeUsedInSubmission` lock incondicional + `IssueDraw` VB lock | **Muito Alto** | 3 | Baixo | ✅ Mordida 7 |
+| **G1** | GPU / Vulkan | `SystemConstants` (704 B) dirty em quase todo draw (`vertex_index_count`, `tessellation_*`, `textures_resolved`, `VGT_DMA_SIZE`) | **Alto** | 3 | Baixo | ✅ Mordida 7 |
+| **G2+G7** | GPU / Vulkan | `vulkan_memoize_system_constants` + bulk `WriteShaderConstantsFromMem` + remoção de `VGT_DMA_SIZE` (3 outros cvars testados em A/B e rejeitados por overhead em UE3); `VerifyUnwatchedPages` / `TryPreswap16BitIndices` | **Alto** | 2–4 | Baixo | ✅ Mordida 7 (memoize+bugs) / 📋 resto |
 | **G5** | Base / Mutex | `xe_global_mutex` & `xe_fast_mutex`: spin não-TTAS + nested `gettid()` com guarda `thread_local` | **Médio–Alto** | 2 | Baixo | ✅ Mordida 6 |
 | **C1** | A64 Backend | VMX128 FP bloat: `EmitVmxFpBinOp_V128` (4→1 insn), `MAX/MIN_V128` + `VECTOR_MAX/MIN` (11→1 insn) | **Muito Alto** | 2 | Baixo | ✅ Mordida 6 |
 | **C3a** | A64 Backend | `NEG_V128`/`ABS_V128` com `EmitWithVmxFpcr` espúrio + `HostToGuestThunk`/`SET_ROUNDING_MODE` sem compare-antes-de-`msr FPCR` | **Alto** | 1–2 | Baixo | ✅ Mordida 6 |
@@ -45,8 +44,8 @@ Legenda de status:
 | **H3** | HIR / A64 | `SimplifyAddWithSHL` anti-otimizando `(x<<k)+x` em `mov+mul` no ARM64 + `MIN_I32/I64` cópias inúteis + bug UB `DCE::Run` `locals()` | **Médio** | 2 | Muito Baixo | ✅ Mordida 6 |
 | **K3a** | Kernel | `ScopedCheckpointYield` zerando 640 B/yield + `RunLoop` `QueryHostUptimeMillis` sem `has_blocked` + `alignas(64)` `Cpu` | **Alto** | 2 | Baixo | ✅ Mordida 6 |
 | **A1+A3** | APU / XMA | Vazamento de 40 MiB `av_packet_->buf` (320×128 KiB) + `work_event_->SetBoostPriority()` morto | **Médio (RAM)** | 1 | Muito Baixo | ✅ Mordida 6 |
-| **G8a** | GPU / Tex | `TextureCache::RequestTextures` `exchange(false, acquire)` atômico incondicional por draw | **Médio** | 1 | Muito Baixo | 🔧 Mordida 7 |
-| **G4** | Memory | `PhysicalHeap::EnableAccessCallbacksInner`: 3× lock + varredura página-a-página nos 2 heaps alias vazios + ranges `< 64` págs | **Alto** | 4 | Baixo–Méd | 📋 Backlog v0.2 |
+| **G8a** | GPU / Tex | `TextureCache::RequestTextures` `exchange(false, acquire)` atômico incondicional por draw | **Médio** | 1 | Muito Baixo | ✅ Mordida 7 |
+| **G4** | Memory | `PhysicalHeap::EnableAccessCallbacksInner`: 1 lock global + skip O(1) de heaps alias vazios e ranges `< 64` págs (`BlockRangeMask64`); falta bitmask de páginas graváveis | **Alto** | 4 | Baixo–Méd | ✅ Mordida 7 (parcial: `-17%` GOW1 / `-36%` NFS) / 📋 bitmask |
 | **G6** | GPU / RT | `RenderTargetCache::Update` & `VulkanRenderTargetCache::Update` sem fast-path para draws consecutivos | **Alto** | 5 | Médio | 📋 Backlog v0.2 |
 | **K2** | Kernel / Base | Consolidação de `thread_local` dinâmico (`[linker]tlsdesc_resolver_dynamic`) em struct único `pthread_key_t` + passar `PPCContext*` em `PreemptCurrentFiber`/`xeProcessKernelApcs` | **Muito Alto** | 5 | Médio (#187) | 📋 Backlog v0.2 |
 | **K3b** | Kernel | `GuestScheduler` lock único (4–7 locks/switch), `host_cpu_pin_depth` atômico, `WatchdogLoop` lock-free check, locks por CPU | **Muito Alto** | 3–7 | Médio | 📋 Backlog v0.2 |
@@ -189,4 +188,5 @@ Legenda de status:
 ## 5. Armadilhas Conhecidas na Xclipse 530 (NUNCA Reabilitar)
 - `vulkan_in_pass_resolve`, `merge_tiling_bands`, `vulkan_resolve_compute_64x1`, `vulkan_resolve_wave32`, `vulkan_fragment_wave32`, `radv_nggc=1` — já testados em A/B real na Xclipse 530 e comprovadamente regressivos.
 - `vulkan_direct_host_resolve_format_alias` em color (corrompe imagem) e `vulkan_direct_host_resolve_owned_rects` em color (pula resolve de iluminação).
+- `vulkan_shader_load_watch_cache`, `vulkan_skip_redundant_float_constant_writes` e `vulkan_pm4_noop_reg_filter_4wide` — medidos em A/B via `simpleperf` no GOW1 (`+153M` ciclos de watch-thrashing no ring buffer UE3 e `+24–25M` em comparações redundantes). Manter `false`.
 - Não remover `XE_NOINLINE` de funções que acessam TLS/TPIDR_EL0 em caminhos que cruzam `jump_fcontext` (`#187`).
