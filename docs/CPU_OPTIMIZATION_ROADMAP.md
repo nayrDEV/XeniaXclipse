@@ -61,6 +61,19 @@
    - **Medições reais em A/B ao vivo na mesma cena (toggle `debug.xendroid.spin_park` `0 → 1` no Galaxy A55):**
      - **Gears of War 1 (Ato 1 cela 3D):** `Guest CPU 3` **`75,5% → 35,2%` (`-53,4%`)**; `cpu-cycles:u` (8s) **`9,99B → 6,53B` (`-34,6%`)**; `instructions:u` **`16,95B → 8,45B` (`-50,1%`)**; `L1-dcache-loads:u` **`8,37B → 3,76B` (`-55,1%`)**; FPS **`29,80 (min 27,1) → 30,00 (min 30,00)`**; GPU clock `1263 → 1300 MHz`; temp `67,2 → 65,1 °C`; `waits/s=30,0 avg=18,5ms parked=55,2%`.
      - **NFS Most Wanted 2005 (`454107D9`):** `Guest CPU 2` **`74,8% → 21,0%` (`-71,9%`)**; `cpu-cycles:u` (8s) **`6,71B → 1,98B` (`-70,5%`)**; `instructions:u` **`15,04B → 1,31B` (`-91,3%`)**; `L1-dcache-loads:u` **`8,25B → 0,50B` (`-93,9%`)**; Big CPU clock `2016 → 1312 MHz`; FPS **`60,00 (min 59,8) → 60,00 (min 60,00, 16,67 ms)`**; temp `47,4 → 45,6 °C`; `waits/s=60,0 avg=12,0ms parked=70,1%`.
+8. **Mordida 5 — Peepholes globais de codegen A64 e redução de L1i (`a64_codegen_peepholes`, default `true`, prop `debug.xendroid.a64_peephole`):**
+   - **Implementação:** helper puro `cpu/backend/a64/a64_codegen_peephole.h` + teste ASan/UBSan `tools/test_a64_codegen_peephole.sh` (**ALL PASSED**):
+     1. Fix do bug latente `if (preferred_reg.set)` em `register_allocation_pass.cc:232` (sempre falso!) via `CanCoalescePreferredRegister` — coalesce `dest == src1` em ops copy-like preservando alocação volatile-first + contagem em `A64RAStats`.
+     2. `ZERO_EXTEND_I64_I32`: elide `mov wD, wD` quando `src1` vem de um produtor comprovadamente `WReg` de 32 bits (`IsKnownZeroExtended32Producer`, disjunto de `TRUNCATE`/`ASSIGN`).
+     3. `TRUNCATE_I32_I64`: expande `TruncationOnlyReadAsWord` para consumidores estritamente 32 bits (`STORE`/`STORE_OFFSET`/`STORE_CONTEXT`/`STORE_LOCAL`, ALU/bswap 32b, `BRANCH_*`, `CAST`, `SIGN_EXTEND`, excluindo `ZERO_EXTEND`/`ASSIGN`).
+     4. `GuestMemOperandOffset`: dobra `offset == 0` em `LOAD_OFFSET_I8/I16/I32/I64` e `STORE_OFFSET_I8/I16/I32/I64` para `[x21, wBASE, uxtw]` eliminando `mov w0, wBASE`.
+   - **Medições reais (`fndump` + A/B controlado no Galaxy A55, GOW1 Ato 1 cela 3D @ 30,00 FPS, resfriado ≤ 50 °C):**
+     - `fndump` das 4 funções quentes (`Bite 3 → Bite 5`):
+       - `sub_825EF0E8` (#1 CPU hotspot): `8.300 → 7.896` insns (**`-404 insns / -4,9% / -1,6 KiB`**), `mov wN, wN`: **`316 → 0` (`-100%`)**, `mov w0, wX`: **`87 → 1` (`-98,9%`)**, `mov w, w`: **`423 → 12` (`-97,2%`)**.
+       - `sub_822306A0`: `1.139 → 1.091` insns (`-4,2%`), `mov w, w`: `69 → 15` (`-78,3%`).
+       - `sub_82221A68`: `446 → 426` insns (`-4,5%`), `mov w, w`: `31 → 9` (`-71,0%`).
+       - `sub_8222F460`: `356 → 340` insns (`-4,5%`), `mov w, w`: `24 → 8` (`-66,7%`).
+     - A/B ao vivo (`a64_peephole=0` vs `1`): `sub_825EF0E8` caiu **`3,96% (2.238) → 3,74% (2.107)` (`-5,9%`)**; `sub_8260AD80` `1,25% → 1,18%` (`-5,7%`); `L1-icache-loads:u` `-1,4%`; `L1-icache-load-misses:u` **`-1,7%`** (`101,90M → 100,21M`); `Guest CPU 4` `24,3% → 23,4%`; clock Big CPU `1876 → 1784 MHz` (`-4,9%`).
 
 ---
 

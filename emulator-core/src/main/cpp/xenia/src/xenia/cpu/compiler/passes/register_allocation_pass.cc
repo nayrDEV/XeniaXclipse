@@ -18,12 +18,22 @@
 #include "xenia/base/logging.h"
 #include "xenia/base/math.h"
 #include "xenia/base/profiling.h"
+#include "xenia/cpu/backend/a64/a64_codegen_peephole.h"
 #include "xenia/cpu/backend/backend.h"
 #include "xenia/cpu/compiler/compiler.h"
 #include "xenia/cpu/compiler/passes/volatile_gpr_clobber.h"
 #include "xenia/cpu/processor.h"
 
 DECLARE_bool(emit_inline_mmio_checks);
+
+DEFINE_bool(
+    a64_codegen_peepholes, true,
+    "Enable ARM64 codegen shrink peepholes: elide redundant self-moves on "
+    "ZERO_EXTEND(I32->I64) from proven W-reg producers and TRUNCATE(I64->I32) "
+    "with word-only consumers, fold LOAD_OFFSET/STORE_OFFSET offset==0 to "
+    "[membase, wBase, uxtw], and enable retiring-src1 preferred register "
+    "coalescing. Overridable on Android via debug.xendroid.a64_peephole=0|1.",
+    "CPU");
 
 DEFINE_bool(
     a64_call_aware_volatile_gprs, true,
@@ -223,16 +233,15 @@ bool RegisterAllocationPass::Run(HIRBuilder* builder) {
       // NOTE: these checks require that the usage list be sorted!
       bool has_preferred_reg = false;
       RegAssignment preferred_reg = {0};
-      if (GET_OPCODE_SIG_TYPE_SRC1(signature) == OPCODE_SIG_TYPE_V &&
+      if (cvars::a64_codegen_peepholes &&
+          GET_OPCODE_SIG_TYPE_SRC1(signature) == OPCODE_SIG_TYPE_V &&
           !instr->src1.value->IsConstant()) {
-        if (!instr->src1_use->next) {
-          // Pull off preferred register. We will try to reuse this for the
-          // dest.
-          // NOTE: set may be null if this is a store local.
-          if (preferred_reg.set) {
-            has_preferred_reg = true;
-            preferred_reg = instr->src1.value->reg;
-          }
+        if (instr->src1_use && !instr->src1_use->next &&
+            instr->src1.value->reg.set) {
+          // Pull off preferred register from retiring src1. We will try to
+          // reuse it for dest (enabling move elision on copy-like ops).
+          has_preferred_reg = true;
+          preferred_reg = instr->src1.value->reg;
         }
       }
 
@@ -521,19 +530,31 @@ bool RegisterAllocationPass::CanUseVolatileRegister(const Value* value) const {
 
 bool RegisterAllocationPass::TryAllocateRegister(
     Value* value, const RegAssignment& preferred_reg) {
-  // If the preferred register matches type and is available, use it.
+  // If the preferred register matches type, is available, and respects our
+  // volatile-vs-callee budget, reuse it for dest == src1 coalescing.
   auto usage_set = RegisterSetForValue(value);
-  if (usage_set->set == preferred_reg.set) {
-    const uint32_t vol_mask = usage_set->set->volatile_mask;
-    const bool reg_is_volatile =
-        vol_mask && (vol_mask & (1u << preferred_reg.index));
-    if ((!reg_is_volatile || CanUseVolatileRegister(value)) &&
-        !IsRegInUse(preferred_reg)) {
-      // Mark as in-use and return. Best case.
-      MarkRegUsed(preferred_reg, value, value->use_head);
-      value->reg = preferred_reg;
-      return true;
+  const uint32_t vol_mask = usage_set->set->volatile_mask;
+  const bool reg_is_volatile =
+      vol_mask && (vol_mask & (1u << preferred_reg.index));
+  const bool same_set = (usage_set->set == preferred_reg.set);
+  const bool is_copy_like =
+      value->def && backend::a64::peephole::IsCopyLikeCoalesceOpcode(
+                        value->def->GetOpcodeNum());
+  if (same_set &&
+      backend::a64::peephole::CanCoalescePreferredRegister(
+          cvars::a64_codegen_peepholes, true, IsRegInUse(preferred_reg),
+          vol_mask != 0, reg_is_volatile, CanUseVolatileRegister(value),
+          is_copy_like)) {
+    MarkRegUsed(preferred_reg, value, value->use_head);
+    value->reg = preferred_reg;
+    if (cvars::a64_log_ra_stats && usage_set == usage_sets_.int_set) {
+      if (reg_is_volatile) {
+        g_ra_stats.gpr_vol_allocs.fetch_add(1, std::memory_order_relaxed);
+      } else {
+        g_ra_stats.gpr_callee_allocs.fetch_add(1, std::memory_order_relaxed);
+      }
     }
+    return true;
   }
 
   // Otherwise, fallback to allocating like normal.

@@ -24,6 +24,7 @@
 DECLARE_bool(a64_vmx_nan_fixup);
 DECLARE_bool(a64_fpu_nan_fixup);
 DECLARE_bool(a64_fpu_nan_fixup_result_check);
+DECLARE_bool(a64_codegen_peepholes);
 
 #if XE_COMPILER_MSVC
 #include <intrin.h>
@@ -464,6 +465,22 @@ inline XReg ComputeMemoryAddressOffset(A64Emitter& e, const I64Op& guest,
     EmitPhysicalRemapW0(e);
   }
   return e.x0;
+}
+
+// Host operand for LOAD_OFFSET / STORE_OFFSET. When the constant offset is 0,
+// delegates directly to GuestMemOperand so [membase, wBASE, uxtw] eliminates
+// the redundant `mov w0, wBASE` instruction.
+inline Xbyak_aarch64::AdrExt GuestMemOperandOffset(
+    A64Emitter& e, const I64Op& guest, const I64Op& offset,
+    bool skip_physical_skew = false) {
+  using namespace Xbyak_aarch64;
+  if (cvars::a64_codegen_peepholes && offset.is_constant &&
+      static_cast<uint32_t>(offset.constant()) == 0) {
+    return GuestMemOperand(e, guest, skip_physical_skew);
+  }
+  const XReg addr =
+      ComputeMemoryAddressOffset(e, guest, offset, skip_physical_skew);
+  return ptr(e.GetMembaseReg(), WReg(addr.getIdx()), UXTW);
 }
 
 // Flush denormal float32 lanes to zero in a NEON register (in-place).

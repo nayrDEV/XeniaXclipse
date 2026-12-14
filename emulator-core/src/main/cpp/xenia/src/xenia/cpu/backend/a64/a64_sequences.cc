@@ -23,6 +23,7 @@
 #include "xenia/base/math.h"
 #include "xenia/base/memory.h"
 #include "xenia/cpu/backend/a64/a64_backend.h"
+#include "xenia/cpu/backend/a64/a64_codegen_peephole.h"
 #include "xenia/cpu/backend/a64/a64_emitter.h"
 #include "xenia/cpu/backend/a64/a64_op.h"
 #include "xenia/cpu/backend/a64/a64_seq_util.h"
@@ -31,6 +32,8 @@
 #include "xenia/cpu/cpu_flags.h"
 #include "xenia/cpu/hir/instr.h"
 #include "xenia/cpu/ppc/ppc_context.h"
+
+DECLARE_bool(a64_codegen_peepholes);
 
 DEFINE_bool(
     a64_fast_vmx_estimates, false,
@@ -1100,8 +1103,18 @@ struct ZERO_EXTEND_I64_I16
 struct ZERO_EXTEND_I64_I32
     : Sequence<ZERO_EXTEND_I64_I32, I<OPCODE_ZERO_EXTEND, I64Op, I32Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
-    // mov wD, wS implicitly zero-extends to 64 bits on ARM64.
+    // mov wD, wS implicitly zero-extends to 64 bits on ARM64. When dest == src1
+    // and src1 was produced by a proven 32-bit W-reg emitter, bits [63:32] are
+    // already zero architecturally so the self-move is a pure no-op.
     auto w_dest = WReg(i.dest.reg().getIdx());
+    const hir::Value* src_val = i.instr->src1.value;
+    const hir::Instr* def = src_val ? src_val->def : nullptr;
+    if (peephole::CanElideZeroExtendI64I32(
+            cvars::a64_codegen_peepholes, w_dest.getIdx(), i.src1.reg().getIdx(),
+            src_val && src_val->type == hir::INT32_TYPE, def != nullptr,
+            def ? def->GetOpcodeNum() : hir::OPCODE_NOP)) {
+      return;
+    }
     e.mov(w_dest, i.src1);
   }
 };
@@ -1158,28 +1171,46 @@ EMITTER_OPCODE_TABLE(OPCODE_SIGN_EXTEND, SIGN_EXTEND_I16_I8, SIGN_EXTEND_I32_I8,
 // ============================================================================
 // OPCODE_TRUNCATE
 // ============================================================================
-// True when every reader of the result is a compare, which reads it as a
-// 32-bit operand.
+// True when every reader of the truncated I32 result reads only the low 32
+// bits (W-register) and never observes bits [63:32].
 inline bool TruncationOnlyReadAsWord(const hir::Instr* instr) {
   const hir::Value* result = instr->dest;
   if (!result || !result->use_head) {
     return false;
   }
+  const bool extended = cvars::a64_codegen_peepholes;
   for (const hir::Value::Use* use = result->use_head; use; use = use->next) {
-    switch (use->instr->GetOpcodeNum()) {
-      case hir::OPCODE_COMPARE_EQ:
-      case hir::OPCODE_COMPARE_NE:
-      case hir::OPCODE_COMPARE_SLT:
-      case hir::OPCODE_COMPARE_SLE:
-      case hir::OPCODE_COMPARE_SGT:
-      case hir::OPCODE_COMPARE_SGE:
-      case hir::OPCODE_COMPARE_ULT:
-      case hir::OPCODE_COMPARE_ULE:
-      case hir::OPCODE_COMPARE_UGT:
-      case hir::OPCODE_COMPARE_UGE:
-        break;
-      default:
-        return false;
+    const hir::Instr* u = use->instr;
+    const hir::Opcode op = u->GetOpcodeNum();
+    if (!extended) {
+      switch (op) {
+        case hir::OPCODE_COMPARE_EQ:
+        case hir::OPCODE_COMPARE_NE:
+        case hir::OPCODE_COMPARE_SLT:
+        case hir::OPCODE_COMPARE_SLE:
+        case hir::OPCODE_COMPARE_SGT:
+        case hir::OPCODE_COMPARE_SGE:
+        case hir::OPCODE_COMPARE_ULT:
+        case hir::OPCODE_COMPARE_ULE:
+        case hir::OPCODE_COMPARE_UGT:
+        case hir::OPCODE_COMPARE_UGE:
+          break;
+        default:
+          return false;
+      }
+      continue;
+    }
+    const bool dest_is_i32 = u->dest && u->dest->type == hir::INT32_TYPE;
+    bool store_val_only = false;
+    if (op == hir::OPCODE_STORE || op == hir::OPCODE_STORE_CONTEXT ||
+        op == hir::OPCODE_STORE_LOCAL) {
+      store_val_only = (u->src2.value == result) && (u->src1.value != result);
+    } else if (op == hir::OPCODE_STORE_OFFSET) {
+      store_val_only = (u->src3.value == result) && (u->src1.value != result) &&
+                       (u->src2.value != result);
+    }
+    if (!peephole::IsWordOnlyConsumer(op, dest_is_i32, store_val_only)) {
+      return false;
     }
   }
   return true;

@@ -130,7 +130,7 @@ Documento de referência rápida com a topologia de processos, arquivos, classes
 
 ## 4. Ferramentas de Bancada (`tools/`)
 
-- `tools/test_xclipse_hal.sh`, `tools/test_render_scale.sh`, `tools/test_ps_precision.sh`, `tools/test_engine_detect.sh`, `tools/test_shm_coalesce.sh`: testes C++20 em host com ASan/UBSan (`ALL PASSED`).
+- `tools/test_xclipse_hal.sh`, `tools/test_render_scale.sh`, `tools/test_ps_precision.sh`, `tools/test_engine_detect.sh`, `tools/test_shm_coalesce.sh`, `tools/test_a64_volatile_clobber.sh`, `tools/test_a64_branch_barrier.sh`, `tools/test_a64_codegen_peephole.sh`: testes C++20 em host com ASan/UBSan (`ALL PASSED`).
 - `tools/padctl.py`: controlador ADB rápido em Python (`launch`, `send`, `shot`, `sample`, `status`, `stop`, lendo `/sys/kernel/gpu/gpu_tmu`).
 - `tools/xclipse.lua`: console ADB em Lua — status/GPU/watch, launch, autoplay GOW1, pad/`.pad`, config pull/push, bench com backup/restore, A/B de props ao vivo, screenshots e análise de `xe.log` (`VkResolveTime`, `VkPassTime`, `VkMiscTime`, `VkDirectRefused`, `VkServeMiss`).
 - `tools/pad/gow1_menu.pad`: navegação de menu por swaps para o GOW1.

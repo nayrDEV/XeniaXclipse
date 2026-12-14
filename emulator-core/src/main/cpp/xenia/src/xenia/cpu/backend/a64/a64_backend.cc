@@ -78,6 +78,7 @@ DECLARE_bool(a64_perf_map);
 DECLARE_bool(a64_omit_branch_context_barrier);
 DECLARE_bool(a64_loop_context_promotion);
 DECLARE_bool(collapse_memory_delay_spins);
+DECLARE_bool(a64_codegen_peepholes);
 
 DECLARE_bool(record_mmio_access_exceptions);
 
@@ -2980,6 +2981,9 @@ bool A64Backend::Initialize(Processor* processor) {
     apply_strict_bool_prop("debug.xendroid.a64_delay_collapse",
                            cvars::collapse_memory_delay_spins,
                            "collapse_memory_delay_spins");
+    apply_strict_bool_prop("debug.xendroid.a64_peephole",
+                           cvars::a64_codegen_peepholes,
+                           "a64_codegen_peepholes");
   }
 #endif
 
