@@ -284,43 +284,6 @@ namespace {
 // hash of every listed function is logged when it is translated.
 constexpr uint32_t kSpinParkSignatureBytes = 64;
 
-bool IsSpinParkGuestFunction(A64Emitter& e, uint32_t guest_address) {
-  const std::string& list = cvars::spin_park_guest_functions;
-  if (!guest_address || list.empty()) {
-    return false;
-  }
-  size_t begin = 0;
-  while (begin < list.size()) {
-    size_t end = list.find_first_of(",; ", begin);
-    if (end == std::string::npos) {
-      end = list.size();
-    }
-    const std::string entry = list.substr(begin, end - begin);
-    begin = end + 1;
-    if (entry.empty() ||
-        std::strtoul(entry.c_str(), nullptr, 16) != guest_address) {
-      continue;
-    }
-    const size_t colon = entry.find(':');
-    const uint64_t signature =
-        XXH3_64bits(e.processor()->memory()->TranslateVirtual<const uint8_t*>(
-                        guest_address),
-                    kSpinParkSignatureBytes);
-    if (colon == std::string::npos) {
-      XELOGI("SpinPark: guest function {:08X} signature {:016X}",
-             guest_address, signature);
-      return true;
-    }
-    const bool matches =
-        std::strtoull(entry.c_str() + colon + 1, nullptr, 16) == signature;
-    XELOGI("SpinPark: guest function {:08X} signature {:016X}{}",
-           guest_address, signature,
-           matches ? " (matches)" : " (does not match - not parked)");
-    return matches;
-  }
-  return false;
-}
-
 int64_t SpinParkNowNs() {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
@@ -368,13 +331,51 @@ void SpinParkMaybeLog(int64_t now_ns) {
 }
 }  // namespace
 
-// Helper for OPCODE_SPIN_BACKOFF in spin_park_guest_functions (the step of a
-// guest wait for the GPU), called once per poll of the wait. Mode 1 parks a
-// wait that has already lasted kParkAfterNs: another ready fiber gets the
-// CPU, otherwise the thread sleeps until the command processor publishes
-// progress, at most kParkTimeoutNs, and returns so the guest re-checks its
-// condition and keeps applying its own timeouts.
-static void SpinWaitParkThunk(void* raw_context) {
+// Helper for OPCODE_SPIN_BACKOFF (or function entry when no db16cyc sled
+// exists) in spin_park_guest_functions (the step of a guest wait for the GPU),
+// called once per poll of the wait. Mode 1 parks a wait that has already lasted
+// kParkAfterNs: another ready fiber gets the CPU, otherwise the thread sleeps
+// until the command processor publishes progress, at most kParkTimeoutNs, and
+// returns so the guest re-checks its condition and keeps applying its own
+// timeouts.
+bool IsSpinParkGuestFunction(A64Emitter& e, uint32_t guest_address) {
+  const std::string& list = cvars::spin_park_guest_functions;
+  if (!guest_address || list.empty()) {
+    return false;
+  }
+  size_t begin = 0;
+  while (begin < list.size()) {
+    size_t end = list.find_first_of(",; ", begin);
+    if (end == std::string::npos) {
+      end = list.size();
+    }
+    const std::string entry = list.substr(begin, end - begin);
+    begin = end + 1;
+    if (entry.empty() ||
+        std::strtoul(entry.c_str(), nullptr, 16) != guest_address) {
+      continue;
+    }
+    const size_t colon = entry.find(':');
+    const uint64_t signature =
+        XXH3_64bits(e.processor()->memory()->TranslateVirtual<const uint8_t*>(
+                        guest_address),
+                    kSpinParkSignatureBytes);
+    if (colon == std::string::npos) {
+      XELOGI("SpinPark: guest function {:08X} signature {:016X}",
+             guest_address, signature);
+      return true;
+    }
+    const bool matches =
+        std::strtoull(entry.c_str() + colon + 1, nullptr, 16) == signature;
+    XELOGI("SpinPark: guest function {:08X} signature {:016X}{}",
+           guest_address, signature,
+           matches ? " (matches)" : " (does not match - not parked)");
+    return matches;
+  }
+  return false;
+}
+
+void SpinWaitParkThunk(void* raw_context) {
   static constexpr int64_t kGapNs = 1000000;  // >1 ms since a poll -> new wait
   static constexpr int64_t kParkAfterNs = 50000;
   static constexpr int64_t kParkTimeoutNs = 500000;

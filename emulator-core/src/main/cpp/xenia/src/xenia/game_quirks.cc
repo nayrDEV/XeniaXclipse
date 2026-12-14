@@ -359,6 +359,16 @@ static const Quirk kQuirks[] = {
     {0x454107D9, "spirv_ps_relaxed_precision", int64_t(2),
      "selective FP16 RelaxedPrecision for pure color/lighting PS math",
      IsMesaRadvDriver},
+    // Early-2005 XDK Direct3D GPU wait step (825A5D18, no db16cyc sled, first
+    // 16 PPC instructions signed by XXH3): hooked at function entry by
+    // A64Emitter::Emit to park on WaitGuestGpuProgress instead of spinning.
+    // Galaxy A55 live A/B (2026-12-13): Guest CPU 2 74.8% -> 21.0% (-71.9%),
+    // cpu-cycles:u -70.5%, instructions:u -91.3%, L1d loads -93.9%, locked
+    // 60.00 FPS (min 60.00, 16.67 ms).
+    {0x454107D9, "spin_park_guest_functions", "825A5D18:0DC1A595665D1133",
+     "the Direct3D GPU wait parks instead of spinning"},
+    {0x454107D9, "spin_park_mode", int64_t(1),
+     "the Direct3D GPU wait parks instead of spinning"},
     // Gears of War 1 (Unreal Engine 3): measured on Samsung Exynos 1480 /
     // Xclipse 530 (RADV v1.9.5, 2026-12-12) — eliminates 107 HW occlusion
     // queries, 20 unused UMA readbacks, and halves 7e3 HDR and 2x MSAA
@@ -399,6 +409,16 @@ static const Quirk kQuirks[] = {
     {0x4D5307D5, "vulkan_shading_rate", int64_t(1),
      "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},
+    // Direct3D GPU wait step (8222F460, first 16 PPC instructions signed by
+    // XXH3): collapsed to OPCODE_SPIN_BACKOFF by DelayCountdownCollapsePass
+    // once branch ContextBarriers are omitted. Parks on WaitGuestGpuProgress
+    // instead of busy-spinning: Galaxy A55 live A/B (Act 1 cell, 2026-12-13)
+    // Guest CPU 3 75.5% -> 35.2% (-53.4%), cpu-cycles:u -34.6%, instructions:u
+    // -50.1%, L1d loads -55.1%, locked 30.00 FPS.
+    {0x4D5307D5, "spin_park_guest_functions", "8222F460:997C9AAB10870430",
+     "the Direct3D GPU wait parks instead of spinning"},
+    {0x4D5307D5, "spin_park_mode", int64_t(1),
+     "the Direct3D GPU wait parks instead of spinning"},
     // The Sims 3 (EAGL/Sims3): on Xclipse 530 live A/B in house, yard, and
     // zoomed-out neighborhood verified these settings pixel-identical:
     // - Direct host depth/color texture-only resolves: 1024x1024 depth

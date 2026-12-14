@@ -52,10 +52,15 @@
        - `A64RAStats` (10.000 funções): alocações de GPR caíram `974.633 → 890.722` (**`-8,6%`**).
        - PMU 8s: IPC **`2,67 → 2,87`**, taxa de miss L1i **`1,08% → 0,98%` (`-9,3%`)**, `GPU Commands` CPU **`13,6% → 10,8%`**.
    - **Descobertas acionáveis para Mordidas 4+:**
-     1. **`SpinPark` no GOW1 (`8222F460:997C9AAB10870430`)**: agora que `8222F47C` colapsa em `OPCODE_SPIN_BACKOFF`, ativar `spin_park_guest_functions` + `spin_park_mode=1` no quirk `4D5307D5` (igual ao Forza Horizon) pode cortar ~35% dos ciclos totais de CPU e reduzir drasticamente o calor no SoC.
+     1. **`SpinPark` no GOW1 (`8222F460:997C9AAB10870430`) e NFS MW (`825A5D18:0DC1A595665D1133`)** — **CONCLUÍDO na Mordida 4!**
      2. **Inchaço ARM64 (`mov wN, wN`, `preferred_reg` bug no RA, `LOAD_OFFSET/STORE_OFFSET` offset=0, `SINGLE_BITS_TO_DOUBLE` NaN fixup)**: `fndump_825EF0E8.txt` tem `316` `mov wN, wN` inúteis e `199×` `fcmp+b.vs+ubfx+bfi`.
      3. **`DeadContextStoreEliminationPass` vs `kMemory` para CRs**: `kMemory` ainda força `live = all_tracked` em `cr0..cr7`, impedindo a fusão `cmp + b.cc` (`ConsumeFusedCompareBranch`).
      4. **`[linker]tlsdesc_resolver_dynamic` + `gettid()`** em `PreemptCurrentFiber`: `3–5%` de CPU no NFS MW / `~2%` no GOW1.
+7. **Mordida 4 — `SpinPark` em Direct3D GPU-waits para GOW1 e NFS Most Wanted 2005 + entry-hook para XDK sem `db16cyc`:**
+   - **Implementação:** exportou `IsSpinParkGuestFunction` e `SpinWaitParkThunk` (`a64_sequences.h` / `a64_seq_memory.cc`, zero duplicação); `A64Emitter::Emit` aplica o hook `SpinWaitParkThunk` na entrada de funções listadas em `spin_park_guest_functions` que não possuem `OPCODE_SPIN_BACKOFF` interno (caso do XDK 2005 do NFS MW `825A5D18`). Promovidos os quirks assinados por XXH3 em `game_quirks.cc` para **GOW1 (`0x4D5307D5`: `8222F460:997C9AAB10870430`)** e **NFS Most Wanted (`0x454107D9`: `825A5D18:0DC1A595665D1133`)**.
+   - **Medições reais em A/B ao vivo na mesma cena (toggle `debug.xendroid.spin_park` `0 → 1` no Galaxy A55):**
+     - **Gears of War 1 (Ato 1 cela 3D):** `Guest CPU 3` **`75,5% → 35,2%` (`-53,4%`)**; `cpu-cycles:u` (8s) **`9,99B → 6,53B` (`-34,6%`)**; `instructions:u` **`16,95B → 8,45B` (`-50,1%`)**; `L1-dcache-loads:u` **`8,37B → 3,76B` (`-55,1%`)**; FPS **`29,80 (min 27,1) → 30,00 (min 30,00)`**; GPU clock `1263 → 1300 MHz`; temp `67,2 → 65,1 °C`; `waits/s=30,0 avg=18,5ms parked=55,2%`.
+     - **NFS Most Wanted 2005 (`454107D9`):** `Guest CPU 2` **`74,8% → 21,0%` (`-71,9%`)**; `cpu-cycles:u` (8s) **`6,71B → 1,98B` (`-70,5%`)**; `instructions:u` **`15,04B → 1,31B` (`-91,3%`)**; `L1-dcache-loads:u` **`8,25B → 0,50B` (`-93,9%`)**; Big CPU clock `2016 → 1312 MHz`; FPS **`60,00 (min 59,8) → 60,00 (min 60,00, 16,67 ms)`**; temp `47,4 → 45,6 °C`; `waits/s=60,0 avg=12,0ms parked=70,1%`.
 
 ---
 

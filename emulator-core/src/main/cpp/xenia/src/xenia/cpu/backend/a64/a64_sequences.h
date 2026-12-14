@@ -44,6 +44,9 @@ static bool Register() {
 bool SelectSequence(A64Emitter* e, const hir::Instr* i,
                     const hir::Instr** new_tail);
 
+bool IsSpinParkGuestFunction(A64Emitter& e, uint32_t guest_address);
+void SpinWaitParkThunk(void* raw_context);
+
 }  // namespace a64
 }  // namespace backend
 }  // namespace cpu

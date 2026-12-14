@@ -107,6 +107,10 @@ DEFINE_bool(
     "debug.xendroid.a64_tail_no_sp=0|1.",
     "a64");
 
+DECLARE_bool(guest_scheduler);
+DECLARE_bool(a64_park_spin_backoff);
+DECLARE_string(spin_park_guest_functions);
+
 namespace xe {
 namespace cpu {
 namespace backend {
@@ -133,6 +137,18 @@ static uint64_t UndefinedCallExtern(void* raw_context, uint64_t function_ptr) {
            function->address(), function->name());
   }
   return 0;
+}
+
+static bool BuilderContainsOpcode(const hir::HIRBuilder* builder,
+                                  hir::Opcode opcode) {
+  for (const auto* block = builder->first_block(); block; block = block->next) {
+    for (const auto* instr = block->instr_head; instr; instr = instr->next) {
+      if (instr->GetOpcodeNum() == opcode) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 static bool MakesCall(const hir::HIRBuilder* builder,
@@ -474,6 +490,18 @@ bool A64Emitter::Emit(hir::HIRBuilder* builder, size_t stack_size,
   }
 
   ScanFpcrEdges(builder);
+
+  // Early-XDK GPU wait steps (e.g. NFS Most Wanted 2005 825A5D18) lack a
+  // db16cyc sled, so no OPCODE_SPIN_BACKOFF exists in their HIR. When listed
+  // in spin_park_guest_functions without an internal OPCODE_SPIN_BACKOFF, emit
+  // the adaptive SpinWaitParkThunk call once at function entry (where all guest
+  // state lives in PPCContext).
+  if (cvars::guest_scheduler && cvars::a64_park_spin_backoff &&
+      !cvars::spin_park_guest_functions.empty() && current_guest_function_ &&
+      !BuilderContainsOpcode(builder, hir::OPCODE_SPIN_BACKOFF) &&
+      IsSpinParkGuestFunction(*this, current_guest_function_)) {
+    CallNativeSafe(reinterpret_cast<void*>(&SpinWaitParkThunk));
+  }
 
   // Allocate the epilog label (owned by label_cache_ for cleanup).
   auto epilog_label_ptr = new Label();
