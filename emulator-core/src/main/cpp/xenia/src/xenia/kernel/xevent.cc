@@ -13,11 +13,14 @@
 
 #include "xenia/base/byte_stream.h"
 #include "xenia/base/clock.h"
+#include "xenia/base/cvar.h"
 #include "xenia/base/logging.h"
 #include "xenia/kernel/guest_scheduler.h"
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/xthread.h"
 #include "xenia/memory.h"
+
+DECLARE_bool(kernel_trace_event_signals);
 
 namespace xe {
 namespace kernel {
@@ -89,6 +92,9 @@ void XEvent::RecordCreator() {
 }
 
 void XEvent::RecordSetter() {
+  if (!cvars::kernel_trace_event_signals) {
+    return;
+  }
   auto* thread = XThread::GetCurrentThread();
   if (thread && thread->thread_state()) {
     last_set_thread_ = thread->handle();

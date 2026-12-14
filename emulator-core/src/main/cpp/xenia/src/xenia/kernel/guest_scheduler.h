@@ -544,7 +544,9 @@ class GuestScheduler {
   // Per-CPU dispatch state, each driven by its own host thread. Ready and
   // blocked fibers are intrusive FIFOs linked through
   // XThread::scheduler_links().ready_next (a thread is in at most one list).
-  struct Cpu {
+  // Align each per-CPU state block to a cache line to prevent cross-CPU false
+  // sharing on atomics (yield_fast, has_blocked, parked, switch_seq).
+  struct alignas(64) Cpu {
     // Ready fibers by priority level, yield_fast.ready_summary flagging the
     // non-empty levels so the highest ready priority is one bit scan away.
     XThread* ready_head[32] = {};

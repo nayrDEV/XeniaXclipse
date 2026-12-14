@@ -16,6 +16,7 @@
 
 #include "xenia/base/byte_stream.h"
 #include "xenia/base/clock.h"
+#include "xenia/base/cvar.h"
 #include "xenia/base/logging.h"
 #include "xenia/cpu/ppc/ppc_context.h"
 #include "xenia/kernel/guest_scheduler.h"
@@ -34,6 +35,12 @@
 #include "xenia/kernel/xthread.h"
 #include "xenia/kernel/xtimer.h"
 #include "xenia/xbox.h"
+
+DEFINE_bool(
+    kernel_trace_event_signals, false,
+    "Record per-signal diagnostic telemetry (XEvent::RecordSetter and "
+    "XObject::RecordCooperativeSignal ring buffer) for hang diagnosis.",
+    "Kernel");
 
 namespace xe {
 namespace kernel {
@@ -419,7 +426,7 @@ uint64_t g_signal_ring_seq = 0;
 }  // namespace
 
 void XObject::RecordCooperativeSignal(XObject* object) {
-  if (object->signal_ring_quiet_) {
+  if (!cvars::kernel_trace_event_signals || object->signal_ring_quiet_) {
     return;
   }
   SignalRecord rec = {};

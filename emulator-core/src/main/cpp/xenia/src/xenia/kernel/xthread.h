@@ -791,6 +791,29 @@ class XThread : public XObject, public cpu::Thread {
     uint32_t aux_ptr_3 = 0;
     uint32_t aux_ptr_4 = 0;
     uint32_t aux_u32_1 = 0;
+
+    // Resets all scalar metadata (skipping the 256-byte wait_handles[64]
+    // array, which is strictly bounded by wait_count == 0 in Save/Restore).
+    void ResetForScope(CheckpointYieldKind new_kind,
+                       CheckpointWaitReturnKind new_return_kind) {
+      kind = new_kind;
+      return_kind = new_return_kind;
+      object_handle = 0;
+      wait_reason = 0;
+      wait_mode = 0;
+      alertable = false;
+      is_rtl_sleep = false;
+      has_timeout = false;
+      deadline_ms = 0;
+      remaining_timeout_ms = UINT64_MAX;
+      wait_type = 0;
+      wait_count = 0;
+      aux_ptr_1 = 0;
+      aux_ptr_2 = 0;
+      aux_ptr_3 = 0;
+      aux_ptr_4 = 0;
+      aux_u32_1 = 0;
+    }
   };
 
   CheckpointYieldDescriptor& checkpoint_yield() { return checkpoint_yield_; }
@@ -816,16 +839,15 @@ class XThread : public XObject, public cpu::Thread {
         : thread_(thread), active_(false) {
       if (thread_ && thread_->fiber() &&
           thread_->checkpoint_yield().kind == CheckpointYieldKind::kNone) {
-        auto& d = thread_->checkpoint_yield();
-        d = CheckpointYieldDescriptor{};
-        d.kind = kind;
-        d.return_kind = return_kind;
+        thread_->checkpoint_yield().ResetForScope(kind, return_kind);
         active_ = true;
       }
     }
     ~ScopedCheckpointYield() {
       if (active_) {
-        thread_->checkpoint_yield() = CheckpointYieldDescriptor{};
+        auto& d = thread_->checkpoint_yield();
+        d.kind = CheckpointYieldKind::kNone;
+        d.wait_count = 0;
       }
     }
     ScopedCheckpointYield(const ScopedCheckpointYield&) = delete;

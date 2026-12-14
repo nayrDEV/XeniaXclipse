@@ -500,7 +500,8 @@ bool A64Emitter::Emit(hir::HIRBuilder* builder, size_t stack_size,
       !cvars::spin_park_guest_functions.empty() && current_guest_function_ &&
       !BuilderContainsOpcode(builder, hir::OPCODE_SPIN_BACKOFF) &&
       IsSpinParkGuestFunction(*this, current_guest_function_)) {
-    CallNativeSafe(reinterpret_cast<void*>(&SpinWaitParkThunk));
+    // At function entry zero VEC registers are live; avoid 28 Q-reg spills.
+    CallNativeNoVec(reinterpret_cast<void*>(&SpinWaitParkThunk));
   }
 
   // Allocate the epilog label (owned by label_cache_ for cleanup).
@@ -668,6 +669,9 @@ bool A64Emitter::Emit(hir::HIRBuilder* builder, size_t stack_size,
         active_loop_end = body_it->second.second;
       }
     }
+    current_block_has_pinned_vec_ =
+        active_loop_region != nullptr &&
+        active_loop_region->reserved_vec_mask != 0;
 
     // Process each instruction in the block.
     const hir::Instr* instr = block->instr_head;
@@ -2221,6 +2225,17 @@ void A64Emitter::CallNativeSafe(void* fn) {
   MergeFpcrModeAfterConditional(entry_mode);
 }
 
+void A64Emitter::CallNativeNoVec(void* fn) {
+  const FPCRMode entry_mode = fpcr_mode();
+  mov(x0, reinterpret_cast<uint64_t>(fn));
+  ldr(x9,
+      ptr(x19, static_cast<uint32_t>(offsetof(
+                   A64BackendContext, guest_to_host_thunk_no_vec_address))));
+  blr(x9);
+  fpcr_tracker_.set_mode(FPCRMode::Fpu);
+  MergeFpcrModeAfterConditional(entry_mode);
+}
+
 void A64Emitter::SetReturnAddress(uint64_t value) {
   mov(x0, value);
   str(x0, ptr(sp, static_cast<uint32_t>(StackLayout::GUEST_CALL_RET_ADDR)));
@@ -2394,8 +2409,14 @@ void A64Emitter::EmitPreemptCheck(uint32_t guest_address) {
   const uint32_t flag_offset =
       static_cast<uint32_t>(offsetof(ppc::PPCContext, preempt_requested));
   const FPCRMode held_mode = fpcr_mode();
-  Label& do_yield = AddToTail([&after, flag_offset, held_mode](A64Emitter& e,
-                                                               Label&) {
+  // At a block head no intra-block VEC value is live; only a loop-promoted
+  // region with pinned VEC slots requires saving q4-q31 across the yield.
+  const uint32_t thunk_offset = static_cast<uint32_t>(
+      current_block_has_pinned_vec_
+          ? offsetof(A64BackendContext, guest_to_host_thunk_address)
+          : offsetof(A64BackendContext, guest_to_host_thunk_no_vec_address));
+  Label& do_yield = AddToTail([&after, flag_offset, held_mode, thunk_offset](
+                                  A64Emitter& e, Label&) {
     e.strb(e.wzr, ptr(e.x20, flag_offset));
     // Null until the scheduler starts, and a stale flag can reach here after
     // it shuts down, so check before calling.
@@ -2403,8 +2424,7 @@ void A64Emitter::EmitPreemptCheck(uint32_t guest_address) {
           reinterpret_cast<uint64_t>(&xe::cpu::backend::preempt_yield_handler));
     e.ldr(e.x0, ptr(e.x0));
     e.cbz(e.x0, after);
-    e.ldr(e.x9, ptr(e.x19, static_cast<uint32_t>(offsetof(
-                               A64BackendContext, guest_to_host_thunk_address))));
+    e.ldr(e.x9, ptr(e.x19, thunk_offset));
     e.blr(e.x9);
     if (held_mode == FPCRMode::Vmx) {
       e.ReloadFpcrMode(held_mode);

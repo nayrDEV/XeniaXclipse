@@ -547,8 +547,6 @@ void XmaDecoder::WriteRegister(uint32_t addr, uint32_t value) {
         contexts_[base_context_id + bit]->WaitForKick(kick_seqs[bit]);
         remaining &= remaining - 1;
       }
-    } else if (!decoder_paused && work_event_) {
-      work_event_->SetBoostPriority();
     }
   } else if (r >= XmaRegister::Context0Lock && r <= XmaRegister::Context9Lock) {
     // Context lock command.

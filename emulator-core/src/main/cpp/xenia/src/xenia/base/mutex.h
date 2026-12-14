@@ -89,7 +89,7 @@ using xe_mutex = xe_fast_mutex;
 // Mimics Windows CRITICAL_SECTION behavior: spin before blocking
 class alignas(4096) xe_global_mutex {
   std::atomic<uint32_t> state_{0};  // 0 = unlocked, 1 = locked, 2 = contended
-  std::atomic<pid_t> owner_{0};
+  std::atomic<uintptr_t> owner_{0};
   uint32_t recursion_count_{0};
 
   // Prevent Clang/LTO from inlining TLS-using mutex methods across fiber yield/

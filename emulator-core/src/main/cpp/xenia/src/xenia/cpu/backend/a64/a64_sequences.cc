@@ -1562,20 +1562,61 @@ struct MUL_I32 : Sequence<MUL_I32, I<OPCODE_MUL, I32Op, I32Op, I32Op>> {
     }
   }
 
-  // dest = src * imm; power-of-two multiplies become shifts (the low 32
-  // result bits are identical for signed/unsigned and for shift vs mul).
-  static void EmitMulConstant(A64Emitter& e, const WReg& dest, const WReg& src,
-                              uint32_t imm) {
+  // dest = src * imm; power-of-two and shift-add/sub multiplies become 1-2
+  // cycle ALU ops instead of `mov + mul`.
+  template <typename RegT>
+  static void EmitMulConstantCommon(A64Emitter& e, const RegT& dest,
+                                    const RegT& src, const RegT& scratch,
+                                    uint64_t imm, uint32_t bit_width) {
     if (imm == 0) {
-      // mov(dest, wzr) would assemble as ADD dest, SP, #0 (reg 31 = SP in
+      // mov(dest, wzr/xzr) would assemble as ADD dest, SP, #0 (reg 31 = SP in
       // the register-mov alias); the immediate form is MOVZ.
       e.mov(dest, uint64_t(0));
     } else if (!(imm & (imm - 1))) {
-      e.lsl(dest, src, xe::tzcnt(imm));
+      const uint32_t shift = static_cast<uint32_t>(xe::tzcnt(imm));
+      if (shift == 0) {
+        if (dest.getIdx() != src.getIdx()) {
+          e.mov(dest, src);
+        }
+      } else {
+        e.lsl(dest, src, shift);
+      }
     } else {
-      e.mov(e.w0, static_cast<uint64_t>(imm));
-      e.mul(dest, src, e.w0);
+      const auto decomp =
+          cvars::a64_codegen_peepholes
+              ? peephole::TryDecomposeShiftAddMul(imm, bit_width)
+              : peephole::MulConstDecomp{};
+      switch (decomp.kind) {
+        case peephole::MulConstKind::kIdentity:
+          if (dest.getIdx() != src.getIdx()) {
+            e.mov(dest, src);
+          }
+          break;
+        case peephole::MulConstKind::kNeg:
+          e.neg(dest, src);
+          break;
+        case peephole::MulConstKind::kAddLsl:
+          e.add(dest, src, src, Xbyak_aarch64::LSL, decomp.shift1);
+          break;
+        case peephole::MulConstKind::kLslSub:
+          e.lsl(scratch, src, decomp.shift1);
+          e.sub(dest, scratch, src);
+          break;
+        case peephole::MulConstKind::kAddLslThenLsl:
+          e.add(scratch, src, src, Xbyak_aarch64::LSL, decomp.shift1);
+          e.lsl(dest, scratch, decomp.shift2);
+          break;
+        case peephole::MulConstKind::kNone:
+          e.mov(scratch, imm);
+          e.mul(dest, src, scratch);
+          break;
+      }
     }
+  }
+
+  static void EmitMulConstant(A64Emitter& e, const WReg& dest, const WReg& src,
+                              uint32_t imm) {
+    EmitMulConstantCommon(e, dest, src, e.w0, static_cast<uint64_t>(imm), 32);
   }
 };
 struct MUL_I64 : Sequence<MUL_I64, I<OPCODE_MUL, I64Op, I64Op, I64Op>> {
@@ -1594,20 +1635,9 @@ struct MUL_I64 : Sequence<MUL_I64, I<OPCODE_MUL, I64Op, I64Op, I64Op>> {
     }
   }
 
-  // dest = src * imm; power-of-two multiplies become shifts (the low 64
-  // result bits are identical for signed/unsigned and for shift vs mul).
   static void EmitMulConstant(A64Emitter& e, const XReg& dest, const XReg& src,
                               uint64_t imm) {
-    if (imm == 0) {
-      // mov(dest, xzr) would assemble as ADD dest, SP, #0 (reg 31 = SP in
-      // the register-mov alias); the immediate form is MOVZ.
-      e.mov(dest, uint64_t(0));
-    } else if (!(imm & (imm - 1))) {
-      e.lsl(dest, src, static_cast<uint32_t>(xe::tzcnt(imm)));
-    } else {
-      e.mov(e.x0, imm);
-      e.mul(dest, src, e.x0);
-    }
+    MUL_I32::EmitMulConstantCommon(e, dest, src, e.x0, imm, 64);
   }
 };
 struct MUL_F32 : Sequence<MUL_F32, I<OPCODE_MUL, F32Op, F32Op, F32Op>> {
@@ -1867,10 +1897,9 @@ struct NEG_F64 : Sequence<NEG_F64, I<OPCODE_NEG, F64Op, F64Op>> {
 };
 struct NEG_V128 : Sequence<NEG_V128, I<OPCODE_NEG, V128Op, V128Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
-    EmitWithVmxFpcr(e, [&] {
-      int s = SrcVReg(e, i.src1, 0);
-      e.fneg(VReg(i.dest.reg().getIdx()).s4, VReg(s).s4);
-    });
+    // ARM64 fneg is a pure sign-bit flip that never consults FPCR.
+    const int s = SrcVReg(e, i.src1, 0);
+    e.fneg(VReg(i.dest.reg().getIdx()).s4, VReg(s).s4);
   }
 };
 EMITTER_OPCODE_TABLE(OPCODE_NEG, NEG_I8, NEG_I16, NEG_I32, NEG_I64, NEG_F32,
@@ -1913,10 +1942,9 @@ struct ABS_F64 : Sequence<ABS_F64, I<OPCODE_ABS, F64Op, F64Op>> {
 };
 struct ABS_V128 : Sequence<ABS_V128, I<OPCODE_ABS, V128Op, V128Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
-    EmitWithVmxFpcr(e, [&] {
-      int s = SrcVReg(e, i.src1, 0);
-      e.fabs(VReg(i.dest.reg().getIdx()).s4, VReg(s).s4);
-    });
+    // ARM64 fabs is a pure sign-bit clear that never consults FPCR.
+    const int s = SrcVReg(e, i.src1, 0);
+    e.fabs(VReg(i.dest.reg().getIdx()).s4, VReg(s).s4);
   }
 };
 EMITTER_OPCODE_TABLE(OPCODE_ABS, ABS_F32, ABS_F64, ABS_V128);
@@ -3764,17 +3792,8 @@ struct MAX_F64 : Sequence<MAX_F64, I<OPCODE_MAX, F64Op, F64Op, F64Op>> {
 };
 struct MAX_V128 : Sequence<MAX_V128, I<OPCODE_MAX, V128Op, V128Op, V128Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
-    EmitWithVmxFpcr(e, [&] {
-      int s1, s2;
-      PrepareVmxFpSources(e, i.src1, i.src2, s1, s2);
-      e.fmax(VReg(2).s4, VReg(s1).s4, VReg(s2).s4);
-      // PPC vmaxfp: if either input is NaN, result = src1 (vA).
-      FixupVmxMaxMinNan(e);
-      if (!e.IsFeatureEnabled(xe::arm64::kA64FZFlushesInputs)) {
-        FlushDenormals_V128(e, 2, 0, 1);
-      }
-      e.mov(VReg(i.dest.reg().getIdx()).b16, VReg(2).b16);
-    });
+    EmitVmxFpMaxMin_V128(e, i.dest.reg().getIdx(), i.src1, i.src2,
+                         /*is_min=*/false);
   }
 };
 EMITTER_OPCODE_TABLE(OPCODE_MAX, MAX_F32, MAX_F64, MAX_V128);
@@ -3825,36 +3844,40 @@ struct MIN_I16 : Sequence<MIN_I16, I<OPCODE_MIN, I16Op, I16Op, I16Op>> {
 };
 struct MIN_I32 : Sequence<MIN_I32, I<OPCODE_MIN, I32Op, I32Op, I32Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
+    WReg s1 = e.w0;
     if (i.src1.is_constant) {
       e.mov(e.w0,
             static_cast<uint64_t>(static_cast<uint32_t>(i.src1.constant())));
     } else {
-      e.mov(e.w0, i.src1);
+      s1 = i.src1;
     }
+    WReg s2 = e.w17;
     if (i.src2.is_constant) {
       e.mov(e.w17,
             static_cast<uint64_t>(static_cast<uint32_t>(i.src2.constant())));
     } else {
-      e.mov(e.w17, i.src2);
+      s2 = i.src2;
     }
-    e.cmp(e.w0, e.w17);
-    e.csel(i.dest, e.w0, e.w17, LT);
+    e.cmp(s1, s2);
+    e.csel(i.dest, s1, s2, LT);
   }
 };
 struct MIN_I64 : Sequence<MIN_I64, I<OPCODE_MIN, I64Op, I64Op, I64Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
+    XReg s1 = e.x0;
     if (i.src1.is_constant) {
       e.mov(e.x0, static_cast<uint64_t>(i.src1.constant()));
     } else {
-      e.mov(e.x0, i.src1);
+      s1 = i.src1;
     }
+    XReg s2 = e.x17;
     if (i.src2.is_constant) {
       e.mov(e.x17, static_cast<uint64_t>(i.src2.constant()));
     } else {
-      e.mov(e.x17, i.src2);
+      s2 = i.src2;
     }
-    e.cmp(e.x0, e.x17);
-    e.csel(i.dest, e.x0, e.x17, LT);
+    e.cmp(s1, s2);
+    e.csel(i.dest, s1, s2, LT);
   }
 };
 struct MIN_F32 : Sequence<MIN_F32, I<OPCODE_MIN, F32Op, F32Op, F32Op>> {
@@ -3875,17 +3898,8 @@ struct MIN_F64 : Sequence<MIN_F64, I<OPCODE_MIN, F64Op, F64Op, F64Op>> {
 };
 struct MIN_V128 : Sequence<MIN_V128, I<OPCODE_MIN, V128Op, V128Op, V128Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
-    EmitWithVmxFpcr(e, [&] {
-      int s1, s2;
-      PrepareVmxFpSources(e, i.src1, i.src2, s1, s2);
-      e.fmin(VReg(2).s4, VReg(s1).s4, VReg(s2).s4);
-      // PPC vminfp: if either input is NaN, result = src1 (vA).
-      FixupVmxMaxMinNan(e);
-      if (!e.IsFeatureEnabled(xe::arm64::kA64FZFlushesInputs)) {
-        FlushDenormals_V128(e, 2, 0, 1);
-      }
-      e.mov(VReg(i.dest.reg().getIdx()).b16, VReg(2).b16);
-    });
+    EmitVmxFpMaxMin_V128(e, i.dest.reg().getIdx(), i.src1, i.src2,
+                         /*is_min=*/true);
   }
 };
 EMITTER_OPCODE_TABLE(OPCODE_MIN, MIN_I8, MIN_I16, MIN_I32, MIN_I64, MIN_F32,
@@ -5216,6 +5230,16 @@ EMITTER_OPCODE_TABLE(OPCODE_DOT_PRODUCT_4, DOT_PRODUCT_4_V128);
 // ============================================================================
 struct SET_ROUNDING_MODE
     : Sequence<SET_ROUNDING_MODE, I<OPCODE_SET_ROUNDING_MODE, VoidOp, I32Op>> {
+  static void EmitWriteFpcrIfChanged(A64Emitter& e) {
+    // Compare against current hardware FPCR before issuing a serializing msr.
+    auto& skip_msr = e.NewCachedLabel();
+    e.mrs(e.x1, 3, 3, 4, 4, 0);  // mrs x1, FPCR
+    e.cmp(e.x0, e.x1);
+    e.b_near(Xbyak_aarch64::EQ, skip_msr);
+    e.msr(3, 3, 4, 4, 0, e.x0);  // msr FPCR, x0
+    e.L(skip_msr);
+  }
+
   static void Emit(A64Emitter& e, const EmitArgType& i) {
     // Input is PPC FPSCR bits (already masked to 0-7 by the frontend).
     // We set FPCR RMode + FZ bits and cache the value in the backend context.
@@ -5224,7 +5248,7 @@ struct SET_ROUNDING_MODE
     if (i.src1.is_constant) {
       uint32_t fpcr_val = kGuestFpcrTable[i.src1.constant() & 7];
       e.mov(e.x0, static_cast<uint64_t>(fpcr_val));
-      e.msr(3, 3, 4, 4, 0, e.x0);  // msr FPCR, x0
+      EmitWriteFpcrIfChanged(e);
       // Cache in backend context.
       e.str(e.w0, ptr(bctx, static_cast<uint32_t>(
                                 offsetof(A64BackendContext, fpcr_fpu))));
@@ -5247,8 +5271,8 @@ struct SET_ROUNDING_MODE
       e.mov(e.x0, reinterpret_cast<uint64_t>(kGuestFpcrTable));
       e.and_(e.w1, i.src1, 7);
       e.ldr(e.w0, Xbyak_aarch64::ptr(e.x0, e.x1, Xbyak_aarch64::LSL, 2));
-      // Write FPCR.
-      e.msr(3, 3, 4, 4, 0, e.x0);
+      // Write FPCR if different from current hardware FPCR.
+      EmitWriteFpcrIfChanged(e);
       // Cache in backend context.
       e.str(e.w0, ptr(bctx, static_cast<uint32_t>(
                                 offsetof(A64BackendContext, fpcr_fpu))));

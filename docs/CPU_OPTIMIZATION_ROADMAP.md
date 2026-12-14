@@ -74,6 +74,22 @@
        - `sub_82221A68`: `446 → 426` insns (`-4,5%`), `mov w, w`: `31 → 9` (`-71,0%`).
        - `sub_8222F460`: `356 → 340` insns (`-4,5%`), `mov w, w`: `24 → 8` (`-66,7%`).
      - A/B ao vivo (`a64_peephole=0` vs `1`): `sub_825EF0E8` caiu **`3,96% (2.238) → 3,74% (2.107)` (`-5,9%`)**; `sub_8260AD80` `1,25% → 1,18%` (`-5,7%`); `L1-icache-loads:u` `-1,4%`; `L1-icache-load-misses:u` **`-1,7%`** (`101,90M → 100,21M`); `Guest CPU 4` `24,3% → 23,4%`; clock Big CPU `1876 → 1784 MHz` (`-4,9%`).
+9. **Mordida 6 — Otimizações globais de A64 VMX128/FPCR, Mutex/Clock/Kernel e vazamento de 40 MiB no APU/XMA:**
+   - **A64 / HIR:**
+     - `EmitVmxFpBinOp_V128` e helper unificado `EmitVmxFpMaxMin_V128` (`a64_seq_util.h`, `a64_sequences.cc`, `a64_seq_vector.cc`): fast-path zero-copy de 1 instrução (`fadd/fsub/fmul/fdiv/fmax/fmin`) quando `kA64FZFlushesInputs && !a64_vmx_nan_fixup` (antes 4 insns em binários e 11 insns em `MAX/MIN_V128`).
+     - `NEG_V128` / `ABS_V128`: removido `EmitWithVmxFpcr` espúrio; `HostToGuestThunk` (`a64_backend.cc`) e `SET_ROUNDING_MODE` (`a64_sequences.cc`) agora comparam antes de executar `msr FPCR`.
+     - `MUL_I32`/`MUL_I64` (`a64_codegen_peephole.h` + `TryDecomposeShiftAddMul`, testado com ASan/UBSan): decompõe `*1`, `*-1`, `(1<<k)+1`, `(1<<k)-1` e `((1<<k)+1)<<s` em `add+lsl`/`lsl+sub`/`neg` (corrigindo a regressão de `SimplifyAddWithSHL` no ARM64); `MIN_I32`/`MIN_I64` sem cópias inúteis; fix de cópia+UB em `DeadCodeEliminationPass::Run` (`locals()`).
+     - `A64Emitter::CallNativeNoVec`: usado no entry-hook `SpinWaitParkThunk` e em `EmitPreemptCheck` fora de loops com VECs fixados (elimina 896 B de spill de 28 Q-regs por yield); `PreemptCheckInjectionPass` pula funções folha estritamente acíclicas e usa vetores planos com snapshot seguro.
+   - **Base / Kernel / APU:**
+     - `base/mutex.{h,cc}`: spin loop **TTAS** em `xe_global_mutex`/`xe_fast_mutex` + `asm volatile("mrs %0, tpidr_el0")` (`uintptr_t owner_`) em ARM64 dentro dos métodos `XE_NOINLINE` (elimina `gettid()` + TLSDESC preservando `#187`).
+     - `base/clock.cc`: `clock_source_raw=true` por padrão em ARM64 (`cntvct_el0`, ~2 ns) + cache da razão reduzida `10000000 / guest_tick_frequency_` (sem GCD por chamada).
+     - `kernel/xevent.cc` & `xobject.cc`: `XEvent::RecordSetter()` e `XObject::RecordCooperativeSignal()` atrás de `kernel_trace_event_signals=false` (remove 2× `QueryGuestUptimeMillis()`, `trace_budget.fetch_sub(1)`, 6.000 `XELOGI` de boot e `g_signal_ring_lock`).
+     - `kernel/xthread.h` & `guest_scheduler.{h,cc}`: `ScopedCheckpointYield` limpa só metadados escalares (pula `wait_handles[64]`, `-90%` bytes zerados por preempt/yield); `RunLoop` guarda `QueryHostUptimeMillis()` por `cpu.has_blocked`; `alignas(64) struct Cpu`.
+     - `apu/xma_context_new.cc` & `xma_decoder.cc`: remove alocação não usada e vazada de **40 MiB** (`320 × 128 KiB` `av_packet_->buf`) + `av_packet_free` no destrutor + remove `work_event_->SetBoostPriority()` morto quando `!use_dedicated_xma_thread`.
+   - **Medições reais no Galaxy A55 (`Bite 5 → Bite 6`, resfriado ≤ 50 °C):**
+     - **GOW1 `fndump_825EF0E8.txt`:** `vmov16b` (`mov vD.16b, vS.16b`) caiu **`41 → 11` (`-73,2%`)**; `insns` `7.896 → 7.864`.
+     - **GOW1 Ato 1 cela 3D (PMU 8s, visual 100% limpo):** `cpu-cycles:u` **`6,58B → 6,20B` (`-5,8%`)**; `instructions:u` **`8,51B → 8,19B` (`-3,8%`)**; `L1-icache-loads:u` **`-4,1%`**; `L1-dcache-loads:u` **`3,70B → 3,31B` (`-10,4%`)**; `simpleperf` event count **`19,28B → 18,21B` (`-5,5%`)**; **`[linker]tlsdesc_resolver_dynamic` (`1,28%`) e `a64_host_code` (`0,71%`) sumiram do Top 25 (`<0,5%`)**; `Guest CPU 3` `35,6% → 33,4%`, `Guest CPU 4` `23,4% → 21,8%` (sys `-41%`), `Guest CPU 0` sys `1,8% → 1,2%` (`-33%`).
+     - **NFS Most Wanted 2005:** `30,0 FPS` na abertura/vídeo com GPU `36,2% @ 450 MHz`, `43,1 °C`, `Guest CPU 2` `19,1%`, zero `tlsdesc_resolver_dynamic` no Top 25, imagem 100% limpa.
 
 ---
 

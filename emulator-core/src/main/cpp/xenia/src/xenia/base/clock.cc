@@ -25,13 +25,28 @@ DEFINE_bool(clock_no_scaling, false,
             "Disable scaling code. Time management and locking is bypassed. "
             "Guest system time is directly pulled from host.",
             "CPU");
-DEFINE_bool(clock_source_raw, false,
+#if XE_ARCH_ARM64 && !defined(__APPLE__)
+// ARMv8 CNTVCT_EL0/CNTFRQ_EL0 is an architectural constant-frequency counter
+// readable in ~2 ns (with automatic fallback to CLOCK_MONOTONIC_RAW if
+// CNTFRQ_EL0 reports 0).
+constexpr bool kDefaultClockSourceRaw = true;
+#else
+constexpr bool kDefaultClockSourceRaw = false;
+#endif
+DEFINE_bool(clock_source_raw, kDefaultClockSourceRaw,
             "On x64, Use the RDTSC instruction as the time source. Requires "
             "invariant TSC. "
             "On a64, Use the CNTVCT_EL0 register as the time source",
             "CPU");
 
 namespace xe {
+
+static std::pair<uint64_t, uint64_t> ComputeGuestSystemTimeRatio(
+    uint64_t guest_freq) {
+  auto frac = std::make_pair(uint64_t(10000000), guest_freq ? guest_freq : 1);
+  reduce_fraction(frac);
+  return frac;
+}
 
 // Time scalar applied to all time operations.
 double guest_time_scalar_ = 1.0;
@@ -43,6 +58,10 @@ uint64_t guest_system_time_base_ = Clock::QueryHostSystemTime();
 // Split in numerator (first) and denominator (second).
 // Computed by RecomputeGuestTickScalar.
 std::pair<uint64_t, uint64_t> guest_tick_ratio_ = std::make_pair(1, 1);
+// Cached reduced ratio 10000000 / guest_tick_frequency_ (100ns FILETIME units)
+// so QueryGuestSystemTimeOffset never runs Euclidean GCD on every call.
+std::pair<uint64_t, uint64_t> guest_system_time_ratio_ =
+    ComputeGuestSystemTimeRatio(guest_tick_frequency_);
 
 // Native guest ticks.
 uint64_t last_guest_tick_count_ = 0;
@@ -77,15 +96,20 @@ void RecomputeGuestTickScalar() {
   std::lock_guard<tick_mutex_type> lock(tick_mutex_);
   guest_tick_ratio_ =
       ComputeGuestTickRatio(guest_tick_frequency_, guest_time_scalar_);
+  guest_system_time_ratio_ = ComputeGuestSystemTimeRatio(guest_tick_frequency_);
 }
 
 // Update the guest timer for all threads.
 // Return a copy of the value so locking is reduced.
-uint64_t UpdateGuestClock() {
+uint64_t UpdateGuestClock(
+    std::pair<uint64_t, uint64_t>* out_sys_time_ratio = nullptr) {
   uint64_t host_tick_count = Clock::QueryHostTickCount();
 
   if (cvars::clock_no_scaling) {
     std::lock_guard<tick_mutex_type> lock(tick_mutex_);
+    if (out_sys_time_ratio) {
+      *out_sys_time_ratio = guest_system_time_ratio_;
+    }
     const uint64_t effective_ticks = guest_time_hold_counter_.is_held()
                                          ? held_host_tick_count_
                                          : host_tick_count;
@@ -95,6 +119,9 @@ uint64_t UpdateGuestClock() {
 
   std::unique_lock<tick_mutex_type> lock(tick_mutex_, std::defer_lock);
   if (lock.try_lock()) {
+    if (out_sys_time_ratio) {
+      *out_sys_time_ratio = guest_system_time_ratio_;
+    }
     if (guest_time_hold_counter_.is_held()) {
       last_host_tick_count_ = host_tick_count;
       return last_guest_tick_count_;
@@ -111,6 +138,9 @@ uint64_t UpdateGuestClock() {
   } else {
     // Wait until another thread has finished updating the clock.
     lock.lock();
+    if (out_sys_time_ratio) {
+      *out_sys_time_ratio = guest_system_time_ratio_;
+    }
     return last_guest_tick_count_;
   }
 }
@@ -125,13 +155,9 @@ inline uint64_t QueryGuestSystemTimeOffset() {
     return sys_time - guest_system_time_base_;
   }
 
-  auto guest_tick_count = UpdateGuestClock();
-
-  uint64_t numerator = 10000000;  // 100ns/10MHz resolution
-  uint64_t denominator = guest_tick_frequency_;
-  reduce_fraction(numerator, denominator);
-
-  return ClockMulDiv64(guest_tick_count, numerator, denominator);
+  std::pair<uint64_t, uint64_t> sys_ratio;
+  auto guest_tick_count = UpdateGuestClock(&sys_ratio);
+  return ClockMulDiv64(guest_tick_count, sys_ratio.first, sys_ratio.second);
 }
 uint64_t Clock::QueryHostTickFrequency() {
 #if XE_CLOCK_RAW_AVAILABLE
@@ -290,10 +316,12 @@ void Clock::RestoreState(const SavedState& state) {
   const double scalar = state.time_scalar > 0.0 ? state.time_scalar : 1.0;
   const uint64_t freq = state.tick_frequency ? state.tick_frequency : 50000000;
   const auto ratio = ComputeGuestTickRatio(freq, scalar);
+  const auto sys_ratio = ComputeGuestSystemTimeRatio(freq);
   std::lock_guard<tick_mutex_type> lock(tick_mutex_);
   guest_time_scalar_ = scalar;
   guest_tick_frequency_ = freq;
   guest_tick_ratio_ = ratio;
+  guest_system_time_ratio_ = sys_ratio;
   guest_system_time_base_ = state.system_time_base;
   last_guest_tick_count_ = state.guest_tick_count;
   last_host_tick_count_ = host_tick;

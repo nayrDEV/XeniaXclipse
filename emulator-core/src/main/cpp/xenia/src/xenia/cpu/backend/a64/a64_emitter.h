@@ -130,6 +130,10 @@ class A64Emitter : public Xbyak_aarch64::CodeGenerator {
                             uint32_t thunk_offset);
   void CallNative(void* fn);
   void CallNativeSafe(void* fn);
+  // Like CallNativeSafe, but uses guest_to_host_thunk_no_vec_address (skips
+  // saving/restoring q4-q31). Only valid when zero VEC/FPR values are live
+  // across the call (e.g. function entry or block heads without pinned VECs).
+  void CallNativeNoVec(void* fn);
   // Loads the host address for the guest address in w16 into x9. A direct bl,
   // |direct| without |tail|, takes any entry. Other lookups take Any entries
   // and check a return site's for a live frame.
@@ -484,6 +488,7 @@ class A64Emitter : public Xbyak_aarch64::CodeGenerator {
   bool uses_r13_skew_guard_ = false;
   bool r13_skew_guard_needs_low_bound_ = false;
   bool uses_stackpoints_ = true;
+  bool current_block_has_pinned_vec_ = false;
   size_t entry_offset_mod_4k_ = 0;
 };
 

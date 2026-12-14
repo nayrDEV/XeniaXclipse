@@ -95,10 +95,112 @@ static void TestPreferredRegisterCoalescing() {
                                            true));
 }
 
+static void TestShiftAddMulDecomposition() {
+  auto eval32 = [](uint32_t x, uint32_t imm) -> uint32_t {
+    auto d = ph::TryDecomposeShiftAddMul(imm, 32);
+    switch (d.kind) {
+      case ph::MulConstKind::kIdentity:
+        return x;
+      case ph::MulConstKind::kNeg:
+        return static_cast<uint32_t>(-x);
+      case ph::MulConstKind::kAddLsl:
+        return x + (x << d.shift1);
+      case ph::MulConstKind::kLslSub:
+        return (x << d.shift1) - x;
+      case ph::MulConstKind::kAddLslThenLsl:
+        return (x + (x << d.shift1)) << d.shift2;
+      case ph::MulConstKind::kNone:
+        return x * imm;
+    }
+    return 0;
+  };
+  auto eval64 = [](uint64_t x, uint64_t imm) -> uint64_t {
+    auto d = ph::TryDecomposeShiftAddMul(imm, 64);
+    switch (d.kind) {
+      case ph::MulConstKind::kIdentity:
+        return x;
+      case ph::MulConstKind::kNeg:
+        return static_cast<uint64_t>(-x);
+      case ph::MulConstKind::kAddLsl:
+        return x + (x << d.shift1);
+      case ph::MulConstKind::kLslSub:
+        return (x << d.shift1) - x;
+      case ph::MulConstKind::kAddLslThenLsl:
+        return (x + (x << d.shift1)) << d.shift2;
+      case ph::MulConstKind::kNone:
+        return x * imm;
+    }
+    return 0;
+  };
+
+  assert(ph::TryDecomposeShiftAddMul(0, 32).kind == ph::MulConstKind::kNone);
+  assert(ph::TryDecomposeShiftAddMul(1, 32).kind == ph::MulConstKind::kIdentity);
+  assert(ph::TryDecomposeShiftAddMul(0xFFFFFFFFu, 32).kind ==
+         ph::MulConstKind::kNeg);
+  assert(ph::TryDecomposeShiftAddMul(8, 32).kind == ph::MulConstKind::kNone);
+  assert(ph::TryDecomposeShiftAddMul(3, 32).kind == ph::MulConstKind::kAddLsl);
+  assert(ph::TryDecomposeShiftAddMul(5, 32).kind == ph::MulConstKind::kAddLsl);
+  assert(ph::TryDecomposeShiftAddMul(9, 32).kind == ph::MulConstKind::kAddLsl);
+  assert(ph::TryDecomposeShiftAddMul(7, 32).kind == ph::MulConstKind::kLslSub);
+  assert(ph::TryDecomposeShiftAddMul(15, 32).kind == ph::MulConstKind::kLslSub);
+  assert(ph::TryDecomposeShiftAddMul(6, 32).kind ==
+         ph::MulConstKind::kAddLslThenLsl);
+  assert(ph::TryDecomposeShiftAddMul(10, 32).kind ==
+         ph::MulConstKind::kAddLslThenLsl);
+  assert(ph::TryDecomposeShiftAddMul(12, 32).kind ==
+         ph::MulConstKind::kAddLslThenLsl);
+  assert(ph::TryDecomposeShiftAddMul(11, 32).kind == ph::MulConstKind::kNone);
+  assert(ph::TryDecomposeShiftAddMul(13, 32).kind == ph::MulConstKind::kNone);
+  assert(ph::TryDecomposeShiftAddMul(~uint64_t(0), 64).kind ==
+         ph::MulConstKind::kNeg);
+  assert(ph::TryDecomposeShiftAddMul((1ull << 63) + 1ull, 64).kind ==
+         ph::MulConstKind::kAddLsl);
+
+  const uint32_t xs32[] = {0u, 1u, 2u, 7u, 0x12345678u, 0x80000001u, 0xFFFFFFFFu};
+  for (uint32_t imm = 0; imm <= 1024; ++imm) {
+    for (uint32_t x : xs32) {
+      assert(eval32(x, imm) == x * imm);
+    }
+  }
+  for (uint32_t imm : {0x7FFFFFFFu, 0x80000001u, 0xFFFFFFFFu, 0xFFFFFFFEu,
+                       0x00010001u, 0x0000FFFFu}) {
+    for (uint32_t x : xs32) {
+      assert(eval32(x, imm) == x * imm);
+    }
+  }
+  const uint64_t xs64[] = {uint64_t(0), uint64_t(1),
+                           uint64_t(0x123456789ABCDEF0ull), ~uint64_t(0)};
+  const uint64_t imms64[] = {uint64_t(0),
+                             uint64_t(1),
+                             uint64_t(3),
+                             uint64_t(5),
+                             uint64_t(6),
+                             uint64_t(7),
+                             uint64_t(9),
+                             uint64_t(10),
+                             uint64_t(12),
+                             uint64_t(15),
+                             uint64_t(17),
+                             uint64_t(18),
+                             uint64_t(20),
+                             uint64_t(31),
+                             uint64_t(33),
+                             (uint64_t(1) << 32) + 1,
+                             (uint64_t(1) << 32) - 1,
+                             (uint64_t(1) << 63) + 1,
+                             ~uint64_t(0)};
+  for (uint64_t imm : imms64) {
+    for (uint64_t x : xs64) {
+      assert(eval64(x, imm) == x * imm);
+    }
+  }
+}
+
 int main() {
   TestZeroExtendElision();
   TestWordOnlyConsumers();
   TestPreferredRegisterCoalescing();
+  TestShiftAddMulDecomposition();
   std::printf("test_a64_codegen_peephole: ALL PASSED\n");
   return 0;
 }

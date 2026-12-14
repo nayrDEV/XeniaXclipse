@@ -156,6 +156,84 @@ constexpr bool CanCoalescePreferredRegister(bool enabled, bool same_set,
   return true;
 }
 
+// Shift-add/sub decomposition for constant integer multiplication on ARM64.
+// Replaces `mov tmp, #imm; mul dest, src, tmp` (4-cycle latency, 1/cycle) with
+// 1-2 cycle ALU instructions (also fixes SimplificationPass::SimplifyAddWithSHL
+// turning `(x << k) + x` into `x * ((1 << k) + 1)` on ARM64).
+enum class MulConstKind : uint8_t {
+  kNone = 0,
+  kIdentity,       // imm == 1  -> mov dest, src (or no-op)
+  kNeg,            // imm == -1 -> neg dest, src
+  kAddLsl,         // imm == (1 << s1) + 1 -> add dest, src, src, lsl #s1
+  kLslSub,         // imm == (1 << s1) - 1 -> lsl tmp, src, #s1; sub dest, tmp, src
+  kAddLslThenLsl,  // imm == ((1 << s1) + 1) << s2 -> add+lsl
+};
+
+struct MulConstDecomp {
+  MulConstKind kind = MulConstKind::kNone;
+  uint32_t shift1 = 0;
+  uint32_t shift2 = 0;
+};
+
+constexpr uint32_t CountTrailingZerosU64(uint64_t v) {
+  uint32_t n = 0;
+  while (n < 64 && ((v >> n) & 1ull) == 0) {
+    ++n;
+  }
+  return n;
+}
+
+constexpr MulConstDecomp TryDecomposeShiftAddMul(uint64_t imm,
+                                                 uint32_t bit_width) {
+  if (bit_width != 32 && bit_width != 64) {
+    return {};
+  }
+  const uint64_t mask = (bit_width == 32) ? 0xFFFFFFFFull : ~uint64_t(0);
+  imm &= mask;
+  if (imm == 0) {
+    return {};
+  }
+  if (imm == 1) {
+    return {MulConstKind::kIdentity, 0, 0};
+  }
+  if (imm == mask) {
+    return {MulConstKind::kNeg, 0, 0};
+  }
+  // Power of two is handled directly by caller via lsl.
+  if ((imm & (imm - 1)) == 0) {
+    return {};
+  }
+  // (1 << k) + 1 -> add dest, src, src, lsl #k
+  const uint64_t minus_one = imm - 1;
+  if ((minus_one & (minus_one - 1)) == 0) {
+    const uint32_t k = CountTrailingZerosU64(minus_one);
+    if (k >= 1 && k < bit_width) {
+      return {MulConstKind::kAddLsl, k, 0};
+    }
+  }
+  // (1 << k) - 1 -> lsl tmp, src, #k; sub dest, tmp, src
+  const uint64_t plus_one = imm + 1;
+  if (plus_one != 0 && (plus_one & (plus_one - 1)) == 0) {
+    const uint32_t k = CountTrailingZerosU64(plus_one);
+    if (k >= 2 && k < bit_width) {
+      return {MulConstKind::kLslSub, k, 0};
+    }
+  }
+  // ((1 << k) + 1) << s -> add tmp, src, src, lsl #k; lsl dest, tmp, #s
+  const uint32_t s = CountTrailingZerosU64(imm);
+  if (s >= 1 && s < bit_width) {
+    const uint64_t odd = imm >> s;
+    const uint64_t odd_minus_one = odd - 1;
+    if (odd > 1 && (odd_minus_one & (odd_minus_one - 1)) == 0) {
+      const uint32_t k = CountTrailingZerosU64(odd_minus_one);
+      if (k >= 1 && k < bit_width) {
+        return {MulConstKind::kAddLslThenLsl, k, s};
+      }
+    }
+  }
+  return {};
+}
+
 }  // namespace peephole
 }  // namespace a64
 }  // namespace backend

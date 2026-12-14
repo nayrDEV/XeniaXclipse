@@ -142,16 +142,13 @@ bool DeadCodeEliminationPass::Run(HIRBuilder* builder) {
 
   // Remove any locals that no longer have uses.
   if (any_locals_removed) {
-    // TODO(benvanik): local removal/dealloc.
-    auto locals = builder->locals();
+    auto& locals = builder->locals();
     for (auto it = locals.begin(); it != locals.end();) {
-      auto next = ++it;
-      auto value = *it;
-      if (!value->use_head) {
-        // Unused, can be removed.
-        locals.erase(it);
+      if (!(*it)->use_head) {
+        it = locals.erase(it);
+      } else {
+        ++it;
       }
-      it = next;
     }
   }
 

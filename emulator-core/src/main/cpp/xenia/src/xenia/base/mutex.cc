@@ -92,22 +92,29 @@ inline int futex_wake(std::atomic<uint32_t>* addr, int count) {
                  0);
 }
 
-XE_NOINLINE pid_t gettid() {
-  // Cached per thread: this is on the xe_global_mutex lock/unlock fast path
-  // (taken per kernel call and per GPU packet), and the raw syscall showed up
-  // as ~2% of the GPU command processor thread in profiles.
-  // Kept out-of-line so thread_local TLS descriptor access is never hoisted
-  // across cooperative fiber yields / blocking I/O (#187).
-  static thread_local const pid_t tid =
-      static_cast<pid_t>(syscall(SYS_gettid));
+#if XE_ARCH_ARM64
+// Unique, non-zero per-host-thread token read directly from TPIDR_EL0 in 1
+// cycle (zero syscall, zero TLSDESC dynamic-linker call, zero TLS init guard).
+// Must ONLY be called inside XE_NOINLINE xe_global_mutex methods so Clang/LTO
+// never hoists mrs tpidr_el0 across fiber yield / migration points (#187).
+inline uintptr_t CurrentThreadOwnerToken() {
+  uintptr_t token = 0;
+  __asm__ volatile("mrs %0, tpidr_el0" : "=r"(token));
+  return token;
+}
+#else
+XE_NOINLINE uintptr_t CurrentThreadOwnerToken() {
+  static thread_local const uintptr_t tid =
+      static_cast<uintptr_t>(syscall(SYS_gettid));
   return tid;
 }
+#endif
 
 }  // namespace
 
 // xe_global_mutex implementation (recursive)
 void xe_global_mutex::lock() {
-  pid_t self = gettid();
+  const uintptr_t self = CurrentThreadOwnerToken();
 
   // Fast path: check if we already own it (recursive lock)
   if (owner_.load(std::memory_order_relaxed) == self) {
@@ -128,17 +135,20 @@ void xe_global_mutex::lock() {
 }
 
 void xe_global_mutex::lock_slow() {
-  pid_t self = gettid();
+  const uintptr_t self = CurrentThreadOwnerToken();
 
-  // Spin phase
+  // TTAS spin phase: poll read-only before issuing CAS so waiters keep the
+  // cache line shared and avoid MESI ping-pong across big.LITTLE clusters.
   for (int i = 0; i < XE_LINUX_MUTEX_SPINCOUNT; ++i) {
     SpinPause();
-    uint32_t expected = 0;
-    if (state_.compare_exchange_strong(expected, 1, std::memory_order_acquire,
+    if (state_.load(std::memory_order_relaxed) == 0) {
+      uint32_t expected = 0;
+      if (state_.compare_exchange_weak(expected, 1, std::memory_order_acquire,
                                        std::memory_order_relaxed)) {
-      owner_.store(self, std::memory_order_relaxed);
-      recursion_count_ = 1;
-      return;
+        owner_.store(self, std::memory_order_relaxed);
+        recursion_count_ = 1;
+        return;
+      }
     }
   }
 
@@ -181,7 +191,7 @@ void xe_global_mutex::unlock() {
 }
 
 bool xe_global_mutex::try_lock() {
-  pid_t self = gettid();
+  const uintptr_t self = CurrentThreadOwnerToken();
 
   // Check for recursive lock
   if (owner_.load(std::memory_order_relaxed) == self) {
@@ -200,7 +210,7 @@ bool xe_global_mutex::try_lock() {
 }
 
 bool xe_global_mutex::is_held_by_current_thread() const {
-  return owner_.load(std::memory_order_relaxed) == gettid();
+  return owner_.load(std::memory_order_relaxed) == CurrentThreadOwnerToken();
 }
 
 // xe_fast_mutex implementation (non-recursive)
@@ -216,13 +226,15 @@ void xe_fast_mutex::lock() {
 }
 
 void xe_fast_mutex::lock_slow() {
-  // Spin phase
+  // TTAS spin phase
   for (int i = 0; i < XE_LINUX_MUTEX_SPINCOUNT; ++i) {
     SpinPause();
-    uint32_t expected = 0;
-    if (state_.compare_exchange_strong(expected, 1, std::memory_order_acquire,
+    if (state_.load(std::memory_order_relaxed) == 0) {
+      uint32_t expected = 0;
+      if (state_.compare_exchange_weak(expected, 1, std::memory_order_acquire,
                                        std::memory_order_relaxed)) {
-      return;
+        return;
+      }
     }
   }
 

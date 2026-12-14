@@ -2368,12 +2368,13 @@ void GuestScheduler::RunLoop(int cpu_index) {
       ReportStatsIfDue();
     }
     // Re-poll blocked waiters on a timer even while other fibers run, or a
-    // busy fiber that rarely waits would starve them. The timer runs at what
-    // the parked waiters actually need, a wake skips it entirely.
-    uint64_t now = Clock::QueryHostUptimeMillis();
+    // busy fiber that rarely waits would starve them. Skip the clock query when
+    // no blocked waiters exist on this CPU and nothing poked us.
     bool poked =
         cpu.yield_fast.repoll_now.exchange(0, std::memory_order_relaxed) != 0;
-    if (poked || now >= cpu.next_timed_repoll_ms) {
+    if (poked ||
+        (cpu.has_blocked.load(std::memory_order_relaxed) &&
+         Clock::QueryHostUptimeMillis() >= cpu.next_timed_repoll_ms)) {
       RereadyBlocked(cpu_index, poked);
     }
 
@@ -2490,7 +2491,7 @@ void GuestScheduler::RunLoop(int cpu_index) {
       }
       continue;
     }
-    now = Clock::QueryHostUptimeMillis();
+    const uint64_t now = Clock::QueryHostUptimeMillis();
     uint64_t due = cpu.next_timed_repoll_ms;
     uint64_t sleep_ms = due > now ? due - now : 0;
     if (ShouldSkipZeroTimeoutIdleWait(sleep_ms)) {

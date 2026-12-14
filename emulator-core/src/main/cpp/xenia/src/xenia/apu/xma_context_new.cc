@@ -119,6 +119,9 @@ inline void ConvertXmaFrameFloatToBe16(const uint8_t* const* samples,
 XmaContextNew::XmaContextNew() = default;
 
 XmaContextNew::~XmaContextNew() {
+  if (av_packet_) {
+    av_packet_free(&av_packet_);
+  }
   if (av_context_) {
     avcodec_free_context(&av_context_);
   }
@@ -132,10 +135,11 @@ int XmaContextNew::Setup(uint32_t id, Memory* memory, uint32_t guest_ptr) {
   memory_ = memory;
   guest_ptr_ = guest_ptr;
 
-  // Allocate ffmpeg stuff:
+  // Allocate ffmpeg packet handle only (PreparePacket binds av_packet_->data
+  // directly to xma_frame_.data(); allocating a 128 KiB av_buffer per context
+  // wastes 40 MiB across 320 XMA contexts).
   av_packet_ = av_packet_alloc();
   assert_not_null(av_packet_);
-  av_packet_->buf = av_buffer_alloc(128 * 1024);
 
   // find the XMA2 audio decoder
   av_codec_ = avcodec_find_decoder(AV_CODEC_ID_XMAFRAMES);

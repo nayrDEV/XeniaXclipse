@@ -731,6 +731,30 @@ inline void EmitVmxFpBinOp_V128(A64Emitter& e, int dest_idx, const T1& src1,
                                 const T2& src2, VmxFpBinOp op,
                                 bool nan_unobserved = false) {
   EmitWithVmxFpcr(e, [&] {
+    const bool need_nan_fixup = cvars::a64_vmx_nan_fixup && !nan_unobserved;
+    const bool hw_fz = e.IsFeatureEnabled(xe::arm64::kA64FZFlushesInputs);
+    if (hw_fz && !need_nan_fixup) {
+      // Zero-copy fast path: FPCR.FZ flushes inputs & outputs in hardware, and
+      // NEON IEEE NaN propagation matches x64 when a64_vmx_nan_fixup is off.
+      const int s1 = SrcVReg(e, src1, 0);
+      const int s2 = SrcVReg(e, src2, 1);
+      switch (op) {
+        case VmxFpBinOp::Add:
+          e.fadd(VReg(dest_idx).s4, VReg(s1).s4, VReg(s2).s4);
+          break;
+        case VmxFpBinOp::Sub:
+          e.fsub(VReg(dest_idx).s4, VReg(s1).s4, VReg(s2).s4);
+          break;
+        case VmxFpBinOp::Mul:
+          e.fmul(VReg(dest_idx).s4, VReg(s1).s4, VReg(s2).s4);
+          break;
+        case VmxFpBinOp::Div:
+          e.fdiv(VReg(dest_idx).s4, VReg(s1).s4, VReg(s2).s4);
+          break;
+      }
+      return;
+    }
+
     // Flush input denormals → v0=s1, v1=s2.
     int s1, s2;
     PrepareVmxFpSources(e, src1, src2, s1, s2);
@@ -752,20 +776,53 @@ inline void EmitVmxFpBinOp_V128(A64Emitter& e, int dest_idx, const T1& src1,
     }
 
     // PPC NaN propagation fixup (fast-path skip when no NaN or unobserved).
-    // When disabled, NEON's IEEE default NaN propagation is kept as-is,
-    // matching the x64 backend (which emits no fixup on these ops).
-    if (cvars::a64_vmx_nan_fixup && !nan_unobserved) {
+    if (need_nan_fixup) {
       FixupVmxNan_V128(e);
     }
 
-    // Flush output denormals. FPCR.FZ guarantees output flushing per the
-    // ARM spec, so skip when FZ is known to also handle inputs (implying
-    // the core fully supports FZ denormal handling).
-    if (!e.IsFeatureEnabled(xe::arm64::kA64FZFlushesInputs)) {
+    // Flush output denormals if hardware FZ does not cover it.
+    if (!hw_fz) {
       FlushDenormals_V128(e, 2, 0, 1);
     }
 
     // Move to dest.
+    e.mov(VReg(dest_idx).b16, VReg(2).b16);
+  });
+}
+
+// Shared VMX float32x4 max/min helper for MAX_V128/MIN_V128 and
+// VECTOR_MAX/VECTOR_MIN (eliminates duplicate emission logic and enables
+// 1-instruction fmax/fmin fast path when hardware FZ & !a64_vmx_nan_fixup).
+template <typename T1, typename T2>
+inline void EmitVmxFpMaxMin_V128(A64Emitter& e, int dest_idx, const T1& src1,
+                                 const T2& src2, bool is_min) {
+  EmitWithVmxFpcr(e, [&] {
+    const bool need_nan_fixup = cvars::a64_vmx_nan_fixup;
+    const bool hw_fz = e.IsFeatureEnabled(xe::arm64::kA64FZFlushesInputs);
+    if (hw_fz && !need_nan_fixup) {
+      const int s1 = SrcVReg(e, src1, 0);
+      const int s2 = SrcVReg(e, src2, 1);
+      if (is_min) {
+        e.fmin(VReg(dest_idx).s4, VReg(s1).s4, VReg(s2).s4);
+      } else {
+        e.fmax(VReg(dest_idx).s4, VReg(s1).s4, VReg(s2).s4);
+      }
+      return;
+    }
+
+    int s1, s2;
+    PrepareVmxFpSources(e, src1, src2, s1, s2);
+    if (is_min) {
+      e.fmin(VReg(2).s4, VReg(s1).s4, VReg(s2).s4);
+    } else {
+      e.fmax(VReg(2).s4, VReg(s1).s4, VReg(s2).s4);
+    }
+    if (need_nan_fixup) {
+      FixupVmxMaxMinNan(e);
+    }
+    if (!hw_fz) {
+      FlushDenormals_V128(e, 2, 0, 1);
+    }
     e.mov(VReg(dest_idx).b16, VReg(2).b16);
   });
 }

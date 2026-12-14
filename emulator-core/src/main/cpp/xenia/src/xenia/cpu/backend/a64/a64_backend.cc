@@ -304,7 +304,13 @@ HostToGuestThunk A64HelperEmitter::EmitHostToGuestThunk(void** out_post_blr) {
                         offsetof(A64BackendContext, host_to_guest_nest_depth))));
   ldr(w11,
       ptr(x19, static_cast<uint32_t>(offsetof(A64BackendContext, fpcr_fpu))));
-  msr(3, 3, 4, 4, 0, x11);
+  {
+    Xbyak_aarch64::Label guest_fpcr_ready;
+    cmp(x11, x12);
+    b(Xbyak_aarch64::EQ, guest_fpcr_ready);
+    msr(3, 3, 4, 4, 0, x11);
+    L(guest_fpcr_ready);
+  }
   // x0 still holds target, x2 holds return address.
   // The guest function's prolog stores x0 to GUEST_RET_ADDR on its stack
   // frame. Move the target to a scratch reg and put the guest return
