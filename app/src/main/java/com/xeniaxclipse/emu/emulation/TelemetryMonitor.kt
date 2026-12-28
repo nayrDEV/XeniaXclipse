@@ -33,6 +33,7 @@ class TelemetryMonitor {
     fun start(
         scope: CoroutineScope,
         onFirstFramePresented: () -> Unit = {},
+        onHeartbeat: (TelemetrySnapshot) -> Unit = {},
     ) {
         if (pollJob?.isActive == true) return
         pollJob = scope.launch(Dispatchers.Default) {
@@ -49,6 +50,7 @@ class TelemetryMonitor {
                     }
                     if (tick % 2 == 0) {
                         logPerfHeartbeat(parsed)
+                        onHeartbeat(parsed)
                     }
                 }
                 tick++

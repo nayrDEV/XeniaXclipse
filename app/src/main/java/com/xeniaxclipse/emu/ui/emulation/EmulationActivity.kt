@@ -117,6 +117,7 @@ class EmulationActivity : ComponentActivity() {
             appContext = applicationContext,
             configRepository = container.configRepository,
             driverRepository = container.driverRepository,
+            deviceSummary = container.deviceSummary,
         )
 
         val hudSpec = SettingRegistry.byId(SettingRegistry.KEY_SHOW_XCLIPSE_HUD)!!
@@ -184,6 +185,20 @@ class EmulationActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (controller.isDiagnosticLogMode) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xCC991B1B),
+                            ) {
+                                Text(
+                                    text = "● LOG",
+                                    color = Color(0xFFFEE2E2),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
                         if (showHud) {
                             TelemetryHudPill(telemetry = telemetry)
                         }

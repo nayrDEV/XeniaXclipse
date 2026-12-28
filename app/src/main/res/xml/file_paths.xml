@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path
+        name="compose_external"
+        path="." />
+    <files-path
+        name="compose_internal"
+        path="." />
+    <cache-path
+        name="compose_cache"
+        path="." />
+</paths>

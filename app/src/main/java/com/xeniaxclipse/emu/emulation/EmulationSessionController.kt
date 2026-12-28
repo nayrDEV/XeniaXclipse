@@ -5,6 +5,7 @@ import android.view.Surface
 import com.xeniaxclipse.emu.config.ConfigRepository
 import com.xeniaxclipse.emu.config.SettingRegistry
 import com.xeniaxclipse.emu.config.SettingSpec
+import com.xeniaxclipse.emu.core.DeviceSummary
 import com.xeniaxclipse.emu.driver.DriverRepository
 import com.xeniaxclipse.emu.driver.ShaderCacheStamp
 import kotlinx.coroutines.CoroutineScope
@@ -27,9 +28,13 @@ class EmulationSessionController(
     private val appContext: Context,
     private val configRepository: ConfigRepository,
     private val driverRepository: DriverRepository,
+    private val deviceSummary: DeviceSummary,
 ) {
     val telemetryMonitor = TelemetryMonitor()
     val telemetry: StateFlow<TelemetrySnapshot> = telemetryMonitor.snapshot
+
+    val isDiagnosticLogMode: Boolean = configRepository.isDiagnosticLogModeEnabled()
+    private var diagnosticRecorder: DiagnosticLogRecorder? = null
 
     private val _keyboardRequest = MutableStateFlow<Emulator.KeyboardRequest?>(null)
     val keyboardRequest: StateFlow<Emulator.KeyboardRequest?> = _keyboardRequest.asStateFlow()
@@ -68,7 +73,21 @@ class EmulationSessionController(
         )
 
         val radv = configRepository.getRadvOverrides()
-        Emulator.set_xclipse_radv_overrides(radv.pbb, radv.dcc, radv.nggc, radv.perfLog)
+        val effectivePerfLog = if (isDiagnosticLogMode) 1 else radv.perfLog
+        Emulator.set_xclipse_radv_overrides(radv.pbb, radv.dcc, radv.nggc, effectivePerfLog)
+
+        if (isDiagnosticLogMode && diagnosticRecorder == null) {
+            diagnosticRecorder = DiagnosticLogRecorder(
+                storageRoot = configRepository.storageRoot,
+                deviceSummary = deviceSummary,
+                appVersion = buildVersion,
+                gamePath = gamePath,
+                initialTitleId = currentTitleId,
+                driverDisplayName = activeDriver?.displayName ?: "System Vulkan",
+                driverSha256 = activeDriver?.sha256 ?: "system",
+                radvOverrides = radv.copy(perfLog = effectivePerfLog),
+            ).also { it.start() }
+        }
 
         if (activeDriver != null) {
             driverRepository.bootCanary.arm(
@@ -96,9 +115,19 @@ class EmulationSessionController(
                 runCatching { core.boot() }
             }
         }
-        telemetryMonitor.start(scope) {
-            driverRepository.bootCanary.disarm()
-        }
+        telemetryMonitor.start(
+            scope = scope,
+            onFirstFramePresented = {
+                driverRepository.bootCanary.disarm()
+                diagnosticRecorder?.updateRuntimeIdentity(
+                    activeTitleId = runCatching { Emulator.get?.active_title_id() }.getOrNull(),
+                    moduleHashes = runCatching { Emulator.get?.module_hashes() }.getOrNull(),
+                )
+            },
+            onHeartbeat = { snap ->
+                diagnosticRecorder?.recordSample(snap)
+            },
+        )
         startSystemDialogPoller(scope)
     }
 
@@ -231,6 +260,8 @@ class EmulationSessionController(
         _messageBoxRequest.value = null
         _discSwapRequest.value = null
         telemetryMonitor.stop()
+        diagnosticRecorder?.stopAndFinalize()
+        diagnosticRecorder = null
         driverRepository.bootCanary.disarm()
         runCatching { Emulator.get?.keyboard_cancel_all() }
         runCatching { Emulator.get?.msgbox_cancel_all() }
@@ -247,12 +278,23 @@ class EmulationSessionController(
         }
     }
 
-    private fun buildLaunchArgs(): Array<String> = arrayOf(
-        "--storage_root=${Utils.get_storage_root_path()}",
-        "--config=${configRepository.globalConfigFile.absolutePath}",
-        "--log_file=${Utils.get_log_file_path()}",
-        "--log_append=true",
-    )
+    private fun buildLaunchArgs(): Array<String> = buildList {
+        add("--storage_root=${Utils.get_storage_root_path()}")
+        add("--config=${configRepository.globalConfigFile.absolutePath}")
+        add("--log_file=${Utils.get_log_file_path()}")
+        if (isDiagnosticLogMode) {
+            // Fresh per-session xe.log with complete GPU/resolve/CPU diagnostics
+            // overridden on the CLI so the user's global config stays clean when disabled.
+            add("--log_append=false")
+            add("--log_gpu_frame_time_breakdown=true")
+            add("--log_gpu_frame_time_breakdown_passes=true")
+            add("--vulkan_resolve_dest_diag=true")
+            add("--vulkan_replay_stats=true")
+            add("--a64_log_ra_stats=true")
+        } else {
+            add("--log_append=true")
+        }
+    }.toTypedArray()
 
     private fun ensureNativeLoaded() {
         if (Emulator.get == null) {

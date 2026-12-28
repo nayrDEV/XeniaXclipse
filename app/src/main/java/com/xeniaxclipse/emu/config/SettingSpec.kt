@@ -10,6 +10,7 @@ enum class SettingCategory(
     Compatibility("Compatibilidade / Console", "PAL-50, NTSC e padrão de vídeo do guest"),
     Audio("Áudio AAudio", "Latência de buffer e decodificação XMA"),
     Overlay("Tela & Telemetria", "Controles virtuais e HUD GPU em tempo real"),
+    Diagnostics("Modo Log & Diagnóstico", "Captura completa de GPU, CPU e configs para criar patches"),
 }
 
 data class ChoiceOption<T>(
@@ -91,6 +92,7 @@ object SettingRegistry {
     const val KEY_SHOW_XCLIPSE_HUD = "show_xclipse_hud"
     const val KEY_SHOW_TOUCH_CONTROLS = "show_touch_controls"
     const val KEY_TOUCH_STYLE = "touch_style"
+    const val KEY_DIAGNOSTIC_LOG_MODE = "diagnostic_log_mode"
 
     // Live option ordinals matching gpu_live_options.h (`enum class LiveOption`).
     private const val LIVE_OPT_ASYNC_SKIP_DRAWS = 0
@@ -594,6 +596,17 @@ object SettingRegistry {
             category = SettingCategory.Overlay,
             defaultValue = false,
             perGameAllowed = false,
+        ),
+        ToggleSpec(
+            id = KEY_DIAGNOSTIC_LOG_MODE,
+            section = SECTION_XCLIPSE,
+            key = KEY_DIAGNOSTIC_LOG_MODE,
+            title = "Modo Log (Diagnóstico GPU / CPU)",
+            summary = "Grava breakdown completo da GPU (passes, resolves, texturas), uso de CPU por thread, clocks, temperatura e configs para enviar logs de patches. Desligue depois para FPS máximo.",
+            category = SettingCategory.Diagnostics,
+            defaultValue = false,
+            perGameAllowed = false,
+            restartRequired = true,
         ),
     )
 

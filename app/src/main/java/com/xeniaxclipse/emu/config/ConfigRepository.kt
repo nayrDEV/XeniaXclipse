@@ -152,6 +152,15 @@ class ConfigRepository(
         }
     }
 
+    fun isDiagnosticLogModeEnabled(): Boolean {
+        synchronized(lock) {
+            return readDoc(globalConfigFile).getBoolean(
+                SettingRegistry.SECTION_XCLIPSE,
+                SettingRegistry.KEY_DIAGNOSTIC_LOG_MODE,
+            ) == true
+        }
+    }
+
     fun getLoggedProfileXuid(slot: Int = 0): String {
         synchronized(lock) {
             return readDoc(globalConfigFile).getString("Profiles", loggedProfileKey(slot)).orEmpty()

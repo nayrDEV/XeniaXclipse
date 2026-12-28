@@ -111,8 +111,10 @@ Documento de referência rápida com a topologia de processos, arquivos, classes
 
 ### 3.5 `emulation/`
 - `XboxInputMap.kt`: tabela única para teclado/gamepad físico e controles virtuais -> índices `0..23` do `AndroidInputDriver` (eixo Y invertido e gatilhos `0..255`).
-- `TelemetryMonitor.kt`: polling `500 ms` de `xclipse_telemetry_snapshot()` + log estruturado `XeniaXclipsePerf` (1 Hz).
-- `EmulationSessionController.kt`: prepara cache stamp, RADV overrides, BootCanary, argumentos Xenia, `boot()`, polling 100 ms de diálogos nativos do Xbox 360 (`keyboard_request`, `msgbox_request`, `disc_request`, `submit*`, `cancel_all`) e controles ao vivo (`set_live_option` ordinals `0..3` e `set_framerate_limit`).
+- `TelemetryMonitor.kt`: polling `500 ms` de `xclipse_telemetry_snapshot()` + log estruturado `XeniaXclipsePerf` (1 Hz) + callback `onHeartbeat` para gravação em Modo Log.
+- `DiagnosticLogRecorder.kt`: gravador 1 Hz do **Modo Log** (`compose/diagnostic_logs/session_*.txt`), lendo `/proc/self/task/*/stat` + `comm` (CPU % real por thread `Guest CPU 0..5`, `GPU Commands`, `GPU Submit`, `Audio`) e `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq` (clocks por cluster), com flush periódico anti-crash e resumo automático ao sair.
+- `DiagnosticLogExporter.kt`: empacotador `.zip` (`00_README_REPORT.txt` com highlights de engine/quirks/GPU, `01_telemetry_cpu_gpu.txt`, `02_xe.log` limitado head+tail, `03_xenia-canary.config.toml`, `04_game_configs/`, `05_logcat_app.txt`), compartilhado via `FileProvider` (`res/xml/file_paths.xml`).
+- `EmulationSessionController.kt`: prepara cache stamp, RADV overrides (`perfLog=1` automático em Modo Log), BootCanary, argumentos Xenia (em Modo Log ativa via CLI sem sujar o TOML: `--log_append=false`, `--log_gpu_frame_time_breakdown=true`, `--log_gpu_frame_time_breakdown_passes=true`, `--vulkan_resolve_dest_diag=true`, `--vulkan_replay_stats=true`, `--a64_log_ra_stats=true`), `boot()`, polling 100 ms de diálogos nativos do Xbox 360 (`keyboard_request`, `msgbox_request`, `disc_request`, `submit*`, `cancel_all`) e controles ao vivo (`set_live_option` ordinals `0..3` e `set_framerate_limit`).
 
 ### 3.6 `ui/`
 - `theme/XeniaTheme.kt`: Material 3 Dynamic Color + fallback Obsidian/Crimson.
@@ -124,7 +126,7 @@ Documento de referência rápida com a topologia de processos, arquivos, classes
 - `emulation/gamepad/`: overlay virtual Xbox 360 portado do Xendroid+ (`GamepadOverlay.kt`, `DefaultLayouts.kt`, `OnScreenControl.kt`, `GamepadEmitter.kt`, `TouchCamera.kt`, `TouchSlide.kt`, estilos `modern` e `classic`).
 
 ### 3.7 Testes Unitários (`app/src/test/java/com/xeniaxclipse/emu/`)
-- `TomlConfigCodecTest.kt`, `SettingSpecTest.kt`, `GitHubDriverCatalogTest.kt`, `DriverPackagePipelineTest.kt`, `ShaderCacheStampTest.kt`, `GameScannerTest.kt`, `BootCanaryTest.kt`, `ProfileProvisionerTest.kt`, `XboxTextInputRulesTest.kt`.
+- `TomlConfigCodecTest.kt`, `SettingSpecTest.kt`, `GitHubDriverCatalogTest.kt`, `DriverPackagePipelineTest.kt`, `ShaderCacheStampTest.kt`, `GameScannerTest.kt`, `BootCanaryTest.kt`, `ProfileProvisionerTest.kt`, `XboxTextInputRulesTest.kt`, `DiagnosticLogTest.kt`.
 
 ---
 

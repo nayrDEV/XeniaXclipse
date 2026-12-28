@@ -11,6 +11,8 @@ import com.xeniaxclipse.emu.driver.BootCanaryRecord
 import com.xeniaxclipse.emu.driver.DriverProbeResult
 import com.xeniaxclipse.emu.driver.InstalledDriver
 import com.xeniaxclipse.emu.driver.RemoteDriverRelease
+import com.xeniaxclipse.emu.emulation.DiagnosticLogExporter
+import com.xeniaxclipse.emu.emulation.DiagnosticLogsStatus
 import com.xeniaxclipse.emu.library.GameEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val container = (app as XeniaXclipseApp).container
@@ -51,6 +55,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _diagnosticLogsStatus = MutableStateFlow(
+        DiagnosticLogsStatus(xeLogBytes = 0L, sessionCount = 0, latestSessionTitleId = "", totalBytes = 0L)
+    )
+    val diagnosticLogsStatus: StateFlow<DiagnosticLogsStatus> = _diagnosticLogsStatus.asStateFlow()
+
+    private val _isExportingLogs = MutableStateFlow(false)
+    val isExportingLogs: StateFlow<Boolean> = _isExportingLogs.asStateFlow()
+
+    private val diagnosticExporter: DiagnosticLogExporter by lazy {
+        val appVer = runCatching {
+            app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+        }.getOrDefault("0.1.0")
+        DiagnosticLogExporter(
+            configRepository = configRepo,
+            deviceSummary = deviceSummary,
+            appVersion = appVer,
+            activeDriverLabel = {
+                driverRepo.activeInstalledDriver()?.let { "${it.displayName} (${it.sha256.take(12)})" }
+                    ?: "System Vulkan"
+            },
+        )
+    }
+
     val hasCustomDriverInstalled: StateFlow<Boolean> = installedDrivers
         .let { flow ->
             MutableStateFlow(false).also {
@@ -65,6 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshLocalDriverZips()
         rescanLibrary()
         refreshGitHubDrivers()
+        refreshDiagnosticLogsStatus()
     }
 
     fun clearStatusMessage() {
@@ -207,5 +235,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun resetGlobalDefaults() {
         configRepo.resetGlobalToDefaults()
         _statusMessage.value = "Ajustes globais restaurados."
+    }
+
+    fun refreshDiagnosticLogsStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _diagnosticLogsStatus.value = diagnosticExporter.inspectStatus()
+        }
+    }
+
+    fun exportDiagnosticLogs(onZipReady: (File) -> Unit) {
+        if (_isExportingLogs.value) return
+        viewModelScope.launch {
+            _isExportingLogs.value = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { diagnosticExporter.exportBundle() }
+            }
+            _isExportingLogs.value = false
+            result.onSuccess { exported ->
+                val kb = exported.sizeBytes / 1024.0
+                _statusMessage.value = String.format(
+                    Locale.US,
+                    "Pacote salvo: %s (%.1f KB, %d arquivos)",
+                    exported.zipFile.name,
+                    kb,
+                    exported.includedEntries.size,
+                )
+                refreshDiagnosticLogsStatus()
+                onZipReady(exported.zipFile)
+            }.onFailure { err ->
+                _statusMessage.value = "Falha ao exportar logs: ${err.message}"
+            }
+        }
+    }
+
+    fun clearDiagnosticLogs() {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) { diagnosticExporter.clearLogs() }
+            refreshDiagnosticLogsStatus()
+            _statusMessage.value = if (count > 0) {
+                "Logs limpos ($count arquivo(s))."
+            } else {
+                "Nenhum log encontrado para limpar."
+            }
+        }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,8 +26,10 @@ import com.xeniaxclipse.emu.config.ConfigPreset
 import com.xeniaxclipse.emu.config.Presets
 import com.xeniaxclipse.emu.config.SettingRegistry
 import com.xeniaxclipse.emu.config.SettingSpec
+import com.xeniaxclipse.emu.emulation.DiagnosticLogsStatus
 import com.xeniaxclipse.emu.ui.components.SectionHeader
 import com.xeniaxclipse.emu.ui.components.SettingsListBody
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -35,9 +38,15 @@ fun SettingsScreen(
     onUpdateSetting: (SettingSpec<*>, Any) -> Unit,
     onApplyPreset: (ConfigPreset) -> Unit,
     onResetDefaults: () -> Unit,
+    diagnosticLogsStatus: DiagnosticLogsStatus = DiagnosticLogsStatus(0L, 0, "", 0L),
+    isExportingLogs: Boolean = false,
+    onExportDiagnosticLogs: () -> Unit = {},
+    onClearDiagnosticLogs: () -> Unit = {},
 ) {
     // Reading configRevision keeps Compose recomposing cleanly on disk-backed writes.
     val revMarker = configRevision
+    val logModeSpec = SettingRegistry.byId(SettingRegistry.KEY_DIAGNOSTIC_LOG_MODE)
+    val logModeEnabled = logModeSpec?.let { getSetting(it) as? Boolean } == true
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -75,6 +84,73 @@ fun SettingsScreen(
             onValueChange = onUpdateSetting,
         )
 
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (logModeEnabled) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = if (logModeEnabled) "Modo Log ATIVO — pronto para capturar" else "Exportar Pacote de Logs (.zip)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "1. Ligue o Modo Log acima • 2. Jogue 30–60s na cena lenta/bugada • 3. Saia do jogo e toque em Exportar para enviar GPU, CPU por thread, xe.log e configs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                val statusLine = if (diagnosticLogsStatus.hasAnyLogs) {
+                    val totalMb = diagnosticLogsStatus.totalBytes / (1024.0 * 1024.0)
+                    val tidHint = diagnosticLogsStatus.latestSessionTitleId
+                        .takeIf { it.isNotBlank() && it != "UNKNOWN" }
+                        ?.let { " • último: $it" }
+                        .orEmpty()
+                    String.format(
+                        Locale.US,
+                        "Capturados: %d sessão(ões) + xe.log (%.2f MB)%s",
+                        diagnosticLogsStatus.sessionCount,
+                        totalMb,
+                        tidHint,
+                    )
+                } else {
+                    "Nenhum log gravado ainda."
+                }
+                Text(
+                    text = statusLine,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onExportDiagnosticLogs,
+                        enabled = !isExportingLogs && diagnosticLogsStatus.hasAnyLogs,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(if (isExportingLogs) "Empacotando..." else "Exportar / Compartilhar .zip")
+                    }
+                    OutlinedButton(
+                        onClick = onClearDiagnosticLogs,
+                        enabled = !isExportingLogs && diagnosticLogsStatus.hasAnyLogs,
+                    ) {
+                        Text("Limpar")
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         OutlinedButton(
             onClick = onResetDefaults,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

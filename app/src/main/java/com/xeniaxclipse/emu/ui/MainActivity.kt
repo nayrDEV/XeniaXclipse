@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -140,6 +141,8 @@ private fun MainShell(
     val downloadProgress by viewModel.downloadProgress.collectAsState()
     val configRevision by viewModel.configRevision.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val diagnosticLogsStatus by viewModel.diagnosticLogsStatus.collectAsState()
+    val isExportingLogs by viewModel.isExportingLogs.collectAsState()
 
     val legacyPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -184,6 +187,7 @@ private fun MainShell(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDiagnosticLogsStatus()
                 val nowGranted = hasAllFilesPermission()
                 if (nowGranted != hasStoragePerm) {
                     hasStoragePerm = nowGranted
@@ -291,6 +295,27 @@ private fun MainShell(
                     onUpdateSetting = { spec, v -> viewModel.updateSetting(spec, v) },
                     onApplyPreset = { preset -> viewModel.applyPreset(preset) },
                     onResetDefaults = viewModel::resetGlobalDefaults,
+                    diagnosticLogsStatus = diagnosticLogsStatus,
+                    isExportingLogs = isExportingLogs,
+                    onExportDiagnosticLogs = {
+                        viewModel.exportDiagnosticLogs { zipFile ->
+                            runCatching {
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    zipFile,
+                                )
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/zip"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    putExtra(Intent.EXTRA_SUBJECT, "XeniaXclipse Modo Log — ${zipFile.name}")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Enviar logs do XeniaXclipse"))
+                            }
+                        }
+                    },
+                    onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
                 )
             }
         }
