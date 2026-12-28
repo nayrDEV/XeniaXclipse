@@ -81,17 +81,20 @@ int main() {
     assert(res.engine == GameEngine::kUnrealEngine3);
   }
 
-  // 5. Unity, MT Framework, CryEngine, RAGE
+  // 5. Unity, MT Framework, CryEngine, RAGE (+ unique profile codes)
   {
     struct Case {
       const char* payload;
       GameEngine expected;
+      const char* expected_code;
     };
     const Case cases[] = {
-        {"prefix_UnityPlayer_suffix", GameEngine::kUnity},
-        {"capcom_MtPropertyList_v2", GameEngine::kMtFramework},
-        {"bin\\CryRenderD3D9.dll", GameEngine::kCryEngine},
-        {"rockstar_rage::grcDevice_init", GameEngine::kRage},
+        {"prefix_UnityPlayer_suffix", GameEngine::kUnity, "ENG-UNI"},
+        {"capcom_MtPropertyList_v2", GameEngine::kMtFramework, "ENG-MTF"},
+        {"capcom_MtSerializer_bin", GameEngine::kMtFramework, "ENG-MTF"},
+        {"capcom_MtDti_table", GameEngine::kMtFramework, "ENG-MTF"},
+        {"bin\\CryRenderD3D9.dll", GameEngine::kCryEngine, "ENG-CRY"},
+        {"rockstar_rage::grcDevice_init", GameEngine::kRage, "ENG-RAGE"},
     };
     for (const auto& c : cases) {
       BinaryRegionView regions[] = {
@@ -103,7 +106,20 @@ int main() {
       auto res = DetectEngine(in);
       assert(res.detected());
       assert(res.engine == c.expected);
+      assert(std::string_view(GameEngineCode(res.engine)) == c.expected_code);
     }
+    assert(std::string_view(GameEngineCode(GameEngine::kSource)) == "ENG-SRC");
+    assert(std::string_view(GameEngineCode(GameEngine::kUnrealEngine3)) == "ENG-UE3");
+    assert(std::string_view(GameEngineCode(GameEngine::kXna)) == "ENG-XNA");
+    assert(std::string_view(GameEngineCode(GameEngine::kUnknown)) == "ENG-UNK");
+    bool has_native_xenon_probe = false;
+    for (const auto& p : kEngineVfsProbes) {
+      if (p.engine == GameEngine::kMtFramework &&
+          std::string_view(p.vfs_path) == "GAME:\\nativeXenon") {
+        has_native_xenon_probe = true;
+      }
+    }
+    assert(has_native_xenon_probe);
   }
 
   // 6. Proprietary / Unknown engine must NEVER false-positive

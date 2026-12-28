@@ -12,7 +12,7 @@ object Presets {
         ConfigPreset(
             id = "xclipse_balanced",
             name = "Padrão Xclipse (Balanceado)",
-            description = "Preset global padrão da beta 0.1: seguro em Source, UE3, EA/Sims 3 e NFS MW; quirks por jogo continuam automáticos.",
+            description = "Preset global padrão: seguro em Source, UE3, MT Framework, EA/Sims 3 e NFS MW; perfis por engine e quirks por jogo são automáticos.",
             values = mapOf(
                 "render_target_path" to "performance",
                 "readback_resolve" to "uma",

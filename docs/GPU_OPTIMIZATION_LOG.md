@@ -390,3 +390,77 @@ No primeiro benchmark live na vizinhança zoom-out com `feeb4792e`, o `texcopy k
 - `spirv_texture_implicit_lod = true`
 - `shm_unwatch_decay_frames = 8`
 - **Rejeitados:** `spirv_ps_relaxed_math=9` (pia/varanda azuis), `submit_on_primary_buffer_end=false` (`shared_memory` barriers `0,6 → 23,3/fr`, reopens `10,8 → 31,2/fr`), `vulkan_mid_frame_submission_draws=0` (piorou splits).
+
+---
+
+## 2026-12-28 — Resident Evil: Revelations (`43430833`) & Perfil de Engine MT Framework (`[ENG-MTF]`)
+
+### 1. Diagnóstico Inicial (RADV `radv-xclipse-t27-02e4e41.zip`, 720p nativo)
+- **CPU vs GPU (`simpleperf --app com.xeniaxclipse.emu`):** 99% GPU-bound (apenas `5,01 B cpu-cycles:u` em 6 s nos 8 núcleos; símbolo de topo `__aarch64_cas2_acq` em `1,30%`; sem spin-wait D3D).
+- **Por que gastava tanta GPU no baseline RADV (`bench/re_rev/radv_bd/`):**
+  - **Title (`PRESS START`, `draws=90`, 56 passes):** `24,9 FPS`, `GPU 100,0% @ 1300 MHz (58–61 °C)`, `gpu_exec = 37,70 ms`, `resolves = 21,24 ms/fr` (`30× 1280×720 k_8_8_8_8 = 16,83 ms/fr` + `9× 640×360 = 1,32 ms/fr` + `3× depth = 2,09 ms/fr`) e `texcopy k_8 = 1,70 ms/fr` + `texcopy RGBA32F = 0,12 ms/fr`.
+  - **Queen Zenobia Deck (`draws=487`, 90 passes):** `GPU 99,8% @ 1300 MHz (66–70 °C)`, `gpu_exec = 16,00 ms`, `resolves = 11,89 ms/fr` (`10× 1280×720 k_8_8_8_8 = 6,50 ms/fr`, `5× 640×360 = 0,82 ms/fr`, `1× k_2_10_10_10 = 0,68 ms/fr`, `3× depth 1280×720 = 2,04 ms/fr`, `1× depth 1024×1024 = 1,16 ms/fr`), `passes = 18,50 ms/fr` (`24× 1280×720 = 15,70 ms/fr`).
+  - **Causa do `1× NOT DIRECT 1280×720` (`0,95 ms` no Title, `0,00 ms` no Deck):** `VkDirectRectType` (`reason L4043`) — aliasing real de depth `kD24S8` sobre color no EDRAM; mantido no fallback seguro.
+
+### 2. Otimizações Implementadas em C++ (Globais + Engine `[ENG-MTF]`)
+1. **Bite 1 — Direct `load_to_image` para `k_8` (8bpb) e `RGBA32F` (128bpb)** (commit `817fd54c8`):
+   - `texture_load_8bpb_image.cs.slang`, `texture_load_8bpb.xesli`, `vulkan_texture_cache.cc`.
+   - Eliminou `texcopy k_8` (`1,70 → 0,00 ms/fr`) e `texcopy RGBA32F` (`0,12 → 0,00 ms/fr`) com `VK_FORMAT_R8_UINT` (`shaderStorageImageExtendedFormats`) e `VK_FORMAT_R32G32B32A32_UINT`.
+2. **Bite 3A / 3B / 3C — `vkCmdCopyImage` direto + Swizzle R↔B em Hardware + Promoção DCC Frame-0**:
+   - `in_pass_resolve_logic.h` (`SwapRedBlueHostSwizzle`, `CanDirectResolveCopyImageApplySwappedRB`, `CanUseDirectResolveCopyImage`), `vulkan_texture_cache.{h,cc}`, `vulkan_render_target_cache.{h,cc}`.
+   - Cvars: `vulkan_direct_host_resolve_copy_image` (prop `debug.xendroid.resolve_copy_image`) e `vulkan_direct_host_resolve_dcc_textures` (prop `debug.xendroid.resolve_dcc_textures`).
+   - Resolves 1× color contíguos (`texture-only`) copiam via **`vkCmdCopyImage`** sem compute dispatch, sem 3 descritores transientes e sem `shared_memory.Use(kComputeWrite)`.
+   - Quando `copy_dest_swap == 1` (D3D9 `A8R8G8B8`, caso dos `10×` resolves `1280×720` no Deck e `30×` no Title!), copia os bytes brutos via `vkCmdCopyImage` e delega o swap R↔B ao `VkImageView` (`VkComponentMapping` custo zero em RDNA2, sincronizado em `UpdateTextureBindingsImpl` e `RequestSwapTexture`).
+   - Texturas `>= 512 px` (`1280×720`, `640×360`) elegíveis são promovidas como `resolve_dest_copy_only` **sem `VK_IMAGE_USAGE_STORAGE_BIT`** e ficam em `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`, preservando **hardware DCC RDNA2** de ponta a ponta desde o Frame 1 (`VkPromoteDccCopy` = 9 superfícies `1280×720`/`640×360` no Frame 1!).
+3. **Bite 4 — VRS em Hardware para Passes 1× 3D (`vulkan_shading_rate_1x_3d`)**:
+   - `thermal_vrs_controller.h` (`Is1xDrawEligibleFor3dVrs`), `vulkan_command_processor.cc` (prop `debug.xendroid.shading_rate_1x_3d`).
+   - Permite VRS `2×1` (`vulkan_shading_rate=1`) exclusivamente em draws 3D 1× com `z_enable`, `color_write_mask != 0`, sem `kRectangleList`, sem `writes_depth`, sem `kills_pixels` e sem `memexport` — mantendo 100% da UI, HUD, minimapa e post-FX em `1×1`.
+4. **Bite 5 — Otimizações CPU Globais no RenderTargetCache**:
+   - `render_target_cache.{h,cc}`: fast-path de cache hit em `last_update_used_render_targets_` (inicializado em `{}` e limpo em `DestroyAllRenderTargets`/`ClearCache`) antes de `unordered_map::find`.
+   - `vulkan_render_target_cache.{h,cc}`: `probe_transfers_` reutilizável como membro (zero alocações de 5 `std::vector` por atualização).
+5. **Perfil Dedicado por Engine com Código Único (`engine_detect.h` + `game_quirks.cc`)**:
+   - Códigos únicos por engine (`GameEngineCode`): `ENG-SRC`, `ENG-UE3`, `ENG-MTF`, `ENG-XNA`, `ENG-UNI`, `ENG-CRY`, `ENG-RAGE`.
+   - Probe VFS O(1) `GAME:\nativeXenon` + assinaturas `.rdata` (`MT Framework`, `MtPropertyList`, `MtSerializer`, `MtDti`) + `kMtFrameworkTitles[]`.
+   - Correção em `ApplyDeferredHostQuirks()` para aplicar quirks condicionados a host (`IsMesaRadvDriver`) também para engines autodetectadas (`profile.engine == detected_engine`), não só listas estáticas de Title ID.
+   - Novo teste C++20 ASan/UBSan: `tools/test_resolve_copy_and_vrs.sh` (`ALL PASSED`) + `tools/test_engine_detect.sh` atualizado (`ALL PASSED`).
+
+### 3. A/B Controlado de Câmera Estática — Queen Zenobia Deck (`draws=485..498`, `breakdown=true`, 720p, RADV `02e4e41`)
+
+| Arm (`bench/re_rev/bite3c_true_dcc_ab/`) | Config | FPS | GPU % & Clock | Temp | `gpu_exec` | `resolves` | `1280×720 k_8_8_8_8` (10×) | `640×360` (5×) | `k_2_10_10_10` (1×) | `1280×720 passes` (24×) |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| **Baseline RADV** (`radv_bd`) | Padrão RADV | ~29,5 | **99,8% @ 1300 MHz** | 68 °C | 16,00 ms | 11,89 ms | 6,50 ms | 0,82 ms | 0,68 ms | 15,70 ms |
+| **`D0`** | `texonly` (compute) | 29,76 | 94,1% @ 1300 MHz | 62 °C | 13,80 ms | 8,32 ms | 4,44 ms | 0,55 ms | 0,45 ms | 14,51 ms |
+| **`D2`** | **`+ copy_image + DCC Frame-0`** | **29,85** | **88,9% @ 1300 MHz** | 62 °C | **12,80 ms** | **6,98 ms** (`-41%` vs base) | **3,39 ms** (`-48%`) | **0,35 ms** (`-57%`) | **0,26 ms** (`-62%`) | 14,87 ms |
+| **`D3`** | **`+ VRS 2×1 1x 3D`** | 29,55 | **78,8% @ 1152 MHz** (`-26%` ciclos vs `D2`!) | **57 °C** | **11,80 ms** | 7,40 ms* | 3,47 ms* | 0,36 ms* | 0,26 ms* | **12,31 ms** (mesmo @ 1152 MHz!) |
+| **`D4`** | `+ VRS 2×2 1x 3D` | 29,60 | 86,5% @ 1025 MHz | 56 °C | 11,50 ms | 7,59 ms* | 3,49 ms* | 0,37 ms* | 0,27 ms* | 11,39 ms |
+| **`D5`** | **Retorno a `D2` (VRS OFF)** | **29,88** | **87,7% @ 1300 MHz** | 64 °C | **13,00 ms** | **6,81 ms** | **3,30 ms** | **0,34 ms** | **0,25 ms** | 14,88 ms |
+
+*\*Em `D3`/`D4` a GPU reduziu o clock automaticamente de `1300 → 1152/1025 MHz` por sobra de folga.*
+
+### 4. Tabela de Custo GPU — RE Revelations (Queen Zenobia Deck, Antes vs Depois + Dificuldade 0–10)
+
+| Componente GPU | Baseline RADV (`1300 MHz`) | Final `[ENG-MTF]` + VRS `2×1` (`1152 MHz`) | Dificuldade (0–10) | Status |
+|---|---:|---:|---:|---|
+| Passes `1280×720` (24p, 370d — 3D + pós-FX) | 15,70 ms | **12,31 ms** (~10,9 ms eq. @ 1300) | **4** | **Otimizado** (`VRS 2×1 1x 3D` + DCC) |
+| Resolve color `1280×720 k_8_8_8_8` (10×, `swap=1`) | 6,50 ms | **3,30 ms** @ 1300 (`3,47` @ 1152) | **5** | **Resolvido (`-49%`)** (`vkCmdCopyImage` R↔B + DCC) |
+| Resolve depth `1280×720 kD24FS8` (3×) | 2,04 ms | **1,64 ms** @ 1300 (`1,88` @ 1152) | **2** | **Resolvido (`-20%`)** (`texture_only`) |
+| Resolve depth `1024×1024 kD24FS8` (1× shadow) | 1,16 ms | **0,68 ms** @ 1300 (`0,76` @ 1152) | **2** | **Resolvido (`-41%`)** (`texture_only`) |
+| EDRAM xfer `1040×1024` (shadow alias) | 0,84 ms | 0,73 ms | **7** | Alias real de EDRAM |
+| Resolve color `640×360 k_8_8_8_8` (5×, `swap=1`) | 0,82 ms | **0,34 ms** @ 1300 (`0,36` @ 1152) | **3** | **Resolvido (`-59%`)** (`vkCmdCopyImage` + DCC) |
+| Pass `640×368` (2p, 4d) | 0,69 ms | 0,73 ms | **6** | Pós-FX fullscreen (`kRectangleList`) |
+| Resolve color `1280×720 k_2_10_10_10` (1×) | 0,68 ms | **0,25 ms** @ 1300 (`0,26` @ 1152) | **2** | **Resolvido (`-63%`)** (`vkCmdCopyImage` + DCC) |
+| Passes menores (`160×128`, `80×128`, `1040×1024`, `320×192`) | 1,27 ms | 1,35 ms | **5** | Sombras + bloom/exposure |
+| Resolves pequenos (`8×8`..`320×184`) | 0,61 ms | 0,56 ms | **4** | Custo residual baixo |
+| Texloads + Texcopy (`k_8`, `RGBA32F`, `k_8_8_8_8`) | 0,51 ms (Title `3,3 ms`) | **0,36 ms (`texcopy = 0,00 ms`)** | **2** | **Resolvido** (`load_to_image` 8bpb/128bpb) |
+
+### 5. Benchmark Final Limpo (`breakdown=false`, sem config temporária, out-of-the-box)
+- **Title (`PRESS START`, `bench/re_rev/final_clean/01_re_title`):** **`30,0 FPS` travados** (`+5,1 FPS` vs `24,9 FPS` baseline), `GPU 91,5% @ 1300 MHz`, `53–57 °C`. Olho âmbar e raios azuis 100% fiéis.
+- **Queen Zenobia Deck parado (20 s, `02_re_deck_static`):** **`30,0 FPS` travados**, **`GPU 86,7% @ 1025–1152 MHz`**, **`51–56 °C` (média `54,2 °C`, `-14 °C` vs baseline!)**.
+- **Queen Zenobia Deck andando + câmera (15 s, `03_re_deck_walking`):** **`30,0 FPS` travados**, **`GPU 83,1% @ 960–1152 MHz`**, **`52–58 °C` (média `55,0 °C`)**.
+- **Regressão Gears of War 1 (`4D5307D5`, `04_gow1_regression`):** `[ENG-UE3]` detectado via `.rdata:UnrealEngine3`, menu 3D limpo a `GPU 56% @ 1152 MHz / 55 °C`, zero crashes/regressões.
+
+### 6. Quirks Promovidos & Rejeitados (`game_quirks.cc`)
+- **Layer 2 — Engine `[ENG-MTF]` (`kMtFrameworkEngineQuirks`, auto-aplicado via `GAME:\nativeXenon` / `.rdata` / `kMtFrameworkTitles`):**
+  `spirv_vs_relaxed_math=1`, `spirv_texture_implicit_lod=true`, `spirv_ps_relaxed_math=0`, `vulkan_direct_host_resolve_texture_only=true`, `vulkan_direct_host_resolve_color_texture_only=true`, `vulkan_direct_host_resolve_copy_image=true`, `vulkan_direct_host_resolve_dcc_textures=true` (últimos 4 condicionados a `IsMesaRadvDriver`).
+- **Layer 3 — `0x43430833` (Resident Evil: Revelations):** `vulkan_shading_rate=1`, `vulkan_shading_rate_1x_3d=true` (`IsMesaRadvDriver`).
+- **Rejeitados:** `spirv_ps_relaxed_math=9` (`+0,36 ms/fr` regressão em `1280×720`), `spirv_ps_relaxed_precision=2` (neutro — RE Revelations é limitado por banda/fillrate, não ALU), `readback_resolve="none"` (mantido `"uma"` para segurança dos ~111 KB/fr de readbacks CPU).

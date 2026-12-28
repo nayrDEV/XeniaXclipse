@@ -44,6 +44,30 @@ inline constexpr const char* GameEngineName(GameEngine engine) {
   }
 }
 
+// Short unique config profile code per engine (logged at boot & used to track
+// which Layer-2 profile is active for a given title).
+inline constexpr const char* GameEngineCode(GameEngine engine) {
+  switch (engine) {
+    case GameEngine::kSource:
+      return "ENG-SRC";
+    case GameEngine::kUnrealEngine3:
+      return "ENG-UE3";
+    case GameEngine::kXna:
+      return "ENG-XNA";
+    case GameEngine::kUnity:
+      return "ENG-UNI";
+    case GameEngine::kMtFramework:
+      return "ENG-MTF";
+    case GameEngine::kCryEngine:
+      return "ENG-CRY";
+    case GameEngine::kRage:
+      return "ENG-RAGE";
+    case GameEngine::kUnknown:
+    default:
+      return "ENG-UNK";
+  }
+}
+
 struct EngineDetectionResult {
   GameEngine engine = GameEngine::kUnknown;
   const char* matched_token = nullptr;
@@ -65,6 +89,7 @@ inline constexpr EngineVfsProbe kEngineVfsProbes[] = {
     {GameEngine::kSource, "GAME:\\bin\\shaderapidx9_360.dll"},
     {GameEngine::kUnrealEngine3, "GAME:\\Engine\\Config\\BaseEngine.ini"},
     {GameEngine::kUnrealEngine3, "GAME:\\Xbox360TOC.txt"},
+    {GameEngine::kMtFramework, "GAME:\\nativeXenon"},
 };
 
 struct EngineTokenSignature {
@@ -110,6 +135,8 @@ inline constexpr EngineBinarySignature kEngineBinarySignatures[] = {
     {GameEngine::kUnity, "UnityEngine.dll", false},
     {GameEngine::kMtFramework, "MT Framework", false},
     {GameEngine::kMtFramework, "MtPropertyList", false},
+    {GameEngine::kMtFramework, "MtSerializer", false},
+    {GameEngine::kMtFramework, "MtDti", false},
     {GameEngine::kCryEngine, "CryRenderD3D9", false},
     {GameEngine::kCryEngine, "CrySystem.dll", false},
     {GameEngine::kCryEngine, "CryEngine", false},

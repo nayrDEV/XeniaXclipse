@@ -847,6 +847,21 @@ static const Quirk kQuirks[] = {
      "Bink/relaunch"},
     {0x58410960, "apu_adaptive_queue", false,
      "keeps steady 5.33 ms audio cadence during AppChooser relaunch"},
+    // Resident Evil: Revelations (43430833, Capcom MT Framework):
+    // Core MT Framework resolve/DCC rules live in kMtFrameworkEngineQuirks
+    // [ENG-MTF] below. Layer 3 adds title-verified 2x1 hardware VRS on 1x 3D
+    // depth-tested scene passes (2D/UI/HUD/post-FX kRectangleList stay 1x1).
+    // Galaxy A55 static-camera A/B/A on Queen Zenobia Deck (2026-12-28):
+    // 1280x720 passes 14.88 -> 12.31 ms even as GPU clock scales 1300 -> 1152
+    // MHz, GPU busy 88.9% @ 1300 MHz (62C) -> 78.8% @ 1152 MHz (57C, -26% GPU
+    // cycles, -5C), locked 30 FPS, pixel-sharp hair/weapons/HUD/minimap.
+    {0x43430833, "vulkan_shading_rate", int64_t(1),
+     "2x1 hardware VRS on Xclipse 530 (-26% GPU load, -5C on Queen Zenobia "
+     "Deck)",
+     IsMesaRadvDriver},
+    {0x43430833, "vulkan_shading_rate_1x_3d", true,
+     "allow 2x1 VRS on 1x 3D depth-tested draws (UI/2D/post-FX stay 1x1)",
+     IsMesaRadvDriver},
 };
 
 // Layer 2 — Reusable per-engine quirk profiles.
@@ -903,27 +918,65 @@ static const EngineQuirkEntry kSourceEngineQuirks[] = {
      "Source Engine decals/transparencies require real alpha-to-coverage"},
 };
 
-// Unreal Engine 3 / CryEngine conservative shader defaults:
+// Unreal Engine 3 [ENG-UE3] conservative shader defaults:
 // Only universally safe vertex/fetch optimizations (exact for finite operands);
 // aggressive per-title cuts (7e3, readback_resolve=none, VRS, MSAA1x) belong
 // exclusively in Layer 3 (kQuirks) after hardware visual verification.
-static const EngineQuirkEntry kSafeVsAndLodQuirks[] = {
+static const EngineQuirkEntry kUnrealEngine3Quirks[] = {
     {"alu_round_toward_zero", false,
-     "vertex math with host rounding (engine-safe default)"},
+     "UE3 vertex math with host rounding (engine-safe default)"},
     {"spirv_vs_relaxed_math", int64_t(1),
-     "no SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
+     "UE3 skips SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
     {"spirv_texture_implicit_lod", true,
-     "2D texture fetches with host implicit LOD"},
+     "UE3 2D texture fetches with host implicit LOD"},
 };
 
-static const EngineQuirkEntry kConservativeLodQuirks[] = {
-    {"spirv_vs_relaxed_math", int64_t(1),
-     "no SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
-    {"spirv_texture_implicit_lod", true,
-     "2D texture fetches with host implicit LOD"},
+// Capcom MT Framework [ENG-MTF]:
+// Deferred/post-FX pipeline emits many 1x 1280x720 & 640x360 k_8_8_8_8
+// (copy_dest_swap=1) / k_2_10_10_10 color resolves and 1280x720 / 1024x1024
+// depth resolves consumed on GPU while keeping readback_resolve="uma" safe for
+// small CPU readbacks (~111 KB/fr). Verified on Galaxy A55 / Xclipse 530 RADV
+// (Resident Evil: Revelations, 2026-12-28): texture-only + vkCmdCopyImage
+// (R<->B hardware VkComponentMapping) + Frame-0 DCC promotion cuts Title
+// gpu_exec 30.90 -> 27.70 ms and Deck resolves 8.32 -> 6.81 ms/fr (-18.1%),
+// pixel-identical. Keeps spirv_ps_relaxed_math=0 (relaxed=9 regressed +0.36ms).
+static constexpr uint32_t kMtFrameworkTitles[] = {
+    0x43430833,  // Resident Evil: Revelations
+    0x434307D4,  // Resident Evil 5
+    0x43430819,  // Resident Evil 6
+    0x434307DF,  // Devil May Cry 4
+    0x434307D2,  // Dead Rising
+    0x43430814,  // Dragon's Dogma / Dark Arisen
+    0x434307D3,  // Lost Planet: Extreme Condition
+    0x434307ED,  // Lost Planet 2
 };
 
-// XNA Framework compatibility guard against aggressive global presets.
+static const EngineQuirkEntry kMtFrameworkEngineQuirks[] = {
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "MT Framework skips SM3 zero-multiply emulation in vertex shaders "
+     "(finite-exact)"},
+    {"spirv_texture_implicit_lod", true,
+     "MT Framework 2D texture fetches with host implicit LOD"},
+    {"spirv_ps_relaxed_math", int64_t(0),
+     "MT Framework keeps exact SM3 PS math (relaxed=9 regressed +0.36 ms/fr)"},
+    {"vulkan_direct_host_resolve_texture_only", true,
+     "MT Framework depth/shadow resolves stay in promoted textures on Xclipse",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_color_texture_only", true,
+     "MT Framework color resolves stay in promoted textures (readback_resolve "
+     "stays uma)",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_copy_image", true,
+     "MT Framework 1x color resolves copy via vkCmdCopyImage (R<->B via "
+     "hardware VkComponentMapping)",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_dcc_textures", true,
+     "MT Framework >=512px copy-image resolve targets keep RDNA2 hardware DCC "
+     "from frame 1",
+     IsMesaRadvDriver},
+};
+
+// XNA Framework [ENG-XNA] compatibility guard against aggressive global presets.
 static const EngineQuirkEntry kXnaEngineQuirks[] = {
     {"render_target_7e3_as_r11g11b10", false,
      "XNA titles require full 7e3 render target format and alpha"},
@@ -933,21 +986,48 @@ static const EngineQuirkEntry kXnaEngineQuirks[] = {
      "XNA titles keep native MSAA sample storage"},
 };
 
+// Unity [ENG-UNI] conservative defaults.
+static const EngineQuirkEntry kUnityEngineQuirks[] = {
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "Unity skips SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
+    {"spirv_texture_implicit_lod", true,
+     "Unity 2D texture fetches with host implicit LOD"},
+};
+
+// CryEngine [ENG-CRY] conservative defaults.
+static const EngineQuirkEntry kCryEngineQuirks[] = {
+    {"alu_round_toward_zero", false,
+     "CryEngine vertex math with host rounding (engine-safe default)"},
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "CryEngine skips SM3 zero-multiply emulation in vertex shaders"},
+    {"spirv_texture_implicit_lod", true,
+     "CryEngine 2D texture fetches with host implicit LOD"},
+};
+
+// Rockstar RAGE [ENG-RAGE] conservative defaults.
+static const EngineQuirkEntry kRageEngineQuirks[] = {
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "RAGE skips SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
+    {"spirv_texture_implicit_lod", true,
+     "RAGE 2D texture fetches with host implicit LOD"},
+};
+
 static const EngineProfile kEngineProfiles[] = {
     {GameEngine::kSource, kSourceEngineTitles, std::size(kSourceEngineTitles),
      kSourceEngineQuirks, std::size(kSourceEngineQuirks)},
-    {GameEngine::kUnrealEngine3, nullptr, 0, kSafeVsAndLodQuirks,
-     std::size(kSafeVsAndLodQuirks)},
+    {GameEngine::kUnrealEngine3, nullptr, 0, kUnrealEngine3Quirks,
+     std::size(kUnrealEngine3Quirks)},
+    {GameEngine::kMtFramework, kMtFrameworkTitles,
+     std::size(kMtFrameworkTitles), kMtFrameworkEngineQuirks,
+     std::size(kMtFrameworkEngineQuirks)},
     {GameEngine::kXna, nullptr, 0, kXnaEngineQuirks,
      std::size(kXnaEngineQuirks)},
-    {GameEngine::kUnity, nullptr, 0, kConservativeLodQuirks,
-     std::size(kConservativeLodQuirks)},
-    {GameEngine::kMtFramework, nullptr, 0, kConservativeLodQuirks,
-     std::size(kConservativeLodQuirks)},
-    {GameEngine::kCryEngine, nullptr, 0, kSafeVsAndLodQuirks,
-     std::size(kSafeVsAndLodQuirks)},
-    {GameEngine::kRage, nullptr, 0, kConservativeLodQuirks,
-     std::size(kConservativeLodQuirks)},
+    {GameEngine::kUnity, nullptr, 0, kUnityEngineQuirks,
+     std::size(kUnityEngineQuirks)},
+    {GameEngine::kCryEngine, nullptr, 0, kCryEngineQuirks,
+     std::size(kCryEngineQuirks)},
+    {GameEngine::kRage, nullptr, 0, kRageEngineQuirks,
+     std::size(kRageEngineQuirks)},
 };
 
 static bool EngineProfileMatchesTitle(const EngineProfile& profile,
@@ -1081,8 +1161,9 @@ static size_t ApplyEngineProfileEntries(
     Quirk q{title_id, entry.cvar, entry.value, entry.note,
             entry.host_condition};
     if (ApplyOne(q)) {
-      XELOGI("{} ({}) for {:08X}: {} ({})", log_prefix,
-             GameEngineName(profile.engine), title_id, q.cvar, q.note);
+      XELOGI("{} [{}] ({}) for {:08X}: {} ({})", log_prefix,
+             GameEngineCode(profile.engine), GameEngineName(profile.engine),
+             title_id, q.cvar, q.note);
       ++applied;
     }
   }
@@ -1141,11 +1222,13 @@ void RecordUserGameConfigOverride(const char* cvar_name) {
 
 size_t ApplyDeferredHostQuirks() {
   uint32_t title_id = 0;
+  GameEngine detected_engine = GameEngine::kUnknown;
   std::unordered_set<std::string> user_keys;
   std::unordered_set<std::string> title_keys;
   {
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
     title_id = g_active_quirk_title_id;
+    detected_engine = g_detected_engine;
     user_keys = UserGameConfigKeys();
     title_keys = TitleQuirkKeys();
   }
@@ -1164,11 +1247,13 @@ size_t ApplyDeferredHostQuirks() {
   if (!title_id) {
     return applied;
   }
-  // Layer 2 (deferred host-conditioned engine quirks — never beat Layer 3/4).
+  // Layer 2 (deferred host-conditioned engine quirks — applies to both
+  // auto-detected engines and Title-ID fallback matches, never beating Layer 3/4).
   std::unordered_set<std::string> engine_protected = user_keys;
   engine_protected.insert(title_keys.begin(), title_keys.end());
   for (const auto& profile : kEngineProfiles) {
-    if (!EngineProfileMatchesTitle(profile, title_id)) {
+    if (profile.engine != detected_engine &&
+        !EngineProfileMatchesTitle(profile, title_id)) {
       continue;
     }
     applied += ApplyEngineProfileEntries(profile, title_id, /*host_only=*/true,
@@ -1218,18 +1303,21 @@ size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
     }
   }
   if (already_applied) {
-    XELOGI("Engine detected for {:08X}: {} (via {}, profile already active)",
-           title_id, GameEngineName(engine), reason ? reason : "unknown");
+    XELOGI("Engine detected for {:08X}: [{}] {} (via {}, profile already active)",
+           title_id, GameEngineCode(engine), GameEngineName(engine),
+           reason ? reason : "unknown");
     return 0;
   }
   const EngineProfile* profile = FindEngineProfile(engine);
   if (!profile) {
-    XELOGI("Engine detected for {:08X}: {} (via {}, no profile entries)",
-           title_id, GameEngineName(engine), reason ? reason : "unknown");
+    XELOGI("Engine detected for {:08X}: [{}] {} (via {}, no profile entries)",
+           title_id, GameEngineCode(engine), GameEngineName(engine),
+           reason ? reason : "unknown");
     return 0;
   }
-  XELOGI("Engine detected for {:08X}: {} (via {})", title_id,
-         GameEngineName(engine), reason ? reason : "unknown");
+  XELOGI("Engine detected for {:08X}: [{}] {} (via {})", title_id,
+         GameEngineCode(engine), GameEngineName(engine),
+         reason ? reason : "unknown");
   return ApplyEngineProfileEntries(*profile, title_id, /*host_only=*/false,
                                    protected_keys, "Auto-detected engine quirk");
 }
