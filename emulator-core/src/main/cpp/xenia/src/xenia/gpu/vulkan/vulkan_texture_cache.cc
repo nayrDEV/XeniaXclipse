@@ -198,6 +198,7 @@ namespace shaders {
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_64bpb_image_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_64bpb_scaled_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_8bpb_cs.h"
+#include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_8bpb_image_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_8bpb_scaled_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_bgrg8_rgb8_cs.h"
 #include "xenia/gpu/shaders/bytecode/vulkan_spirv/texture_load_ctx1_cs.h"
@@ -1677,6 +1678,13 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(
         load_storage_uint_format = VK_FORMAT_R32G32B32A32_UINT;
         load_storage_block_texel_view = true;
         break;
+      case VK_FORMAT_R8_UNORM:
+      case VK_FORMAT_R8_SNORM:
+        if (GetLoadShaderForKey(key) == kLoadShaderIndex8bpb &&
+            vulkan_device->properties().shaderStorageImageExtendedFormats) {
+          load_storage_uint_format = VK_FORMAT_R8_UINT;
+        }
+        break;
       case VK_FORMAT_R8G8B8A8_UNORM:
       case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
       case VK_FORMAT_R32_SFLOAT:
@@ -1696,6 +1704,11 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(
             break;
           default:
             break;
+        }
+        break;
+      case VK_FORMAT_R32G32B32A32_SFLOAT:
+        if (GetLoadShaderForKey(key) == kLoadShaderIndex128bpb) {
+          load_storage_uint_format = VK_FORMAT_R32G32B32A32_UINT;
         }
         break;
       default:
@@ -5093,6 +5106,12 @@ bool VulkanTextureCache::Initialize() {
   // Their variants storing into the image (vulkan_texture_load_to_image).
   std::pair<const uint32_t*, size_t> load_shader_code_image[kLoadShaderCount] =
       {};
+  // Through an R8_UINT alias when shaderStorageImageExtendedFormats is on.
+  if (vulkan_device->properties().shaderStorageImageExtendedFormats) {
+    load_shader_code_image[kLoadShaderIndex8bpb] =
+        std::make_pair(shaders::texture_load_8bpb_image_cs,
+                       sizeof(shaders::texture_load_8bpb_image_cs));
+  }
   load_shader_code_image[kLoadShaderIndex32bpb] =
       std::make_pair(shaders::texture_load_32bpb_image_cs,
                      sizeof(shaders::texture_load_32bpb_image_cs));

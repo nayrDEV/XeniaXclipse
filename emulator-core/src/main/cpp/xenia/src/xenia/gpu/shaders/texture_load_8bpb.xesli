@@ -9,7 +9,62 @@
 
 #include "texture_load.xesli"
 
+#ifdef XE_TEXTURE_LOAD_8BPB_IMAGE
+  #if !SHADING_LANGUAGE_GLSL_XE || defined(XE_TEXTURE_LOAD_RESOLUTION_SCALED)
+    #error Texture loads into images are unscaled SPIR-V (GLSL flavor) only.
+  #endif
+// The host texels go straight to the image (one 2D level) through its R8_UINT
+// alias instead of a buffer copied to it afterwards.
+layout(set = 0, binding = 0, r8ui) uniform writeonly uimage2D
+    xe_texture_load_dest_image;
+byte_buffer_align8_declare_xe(xe_texture_load_source, 1, 0, t0, space0, 2)
+
+// Stores 8 single-byte texels from (x, y) to the right, not past the width.
+void XeTextureLoadStore8Texels8bpb(uint2_xe position, uint width,
+                                   uint2_xe packed_bytes) {
+  int2_xe coords = int2_xe(position);
+  dont_flatten_xe if (position.x + 7u < width) {
+    uint w0 = packed_bytes.x;
+    uint w1 = packed_bytes.y;
+    imageStore(xe_texture_load_dest_image, coords,
+               uint4_xe(w0 & 0xFFu, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(1, 0),
+               uint4_xe((w0 >> 8u) & 0xFFu, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(2, 0),
+               uint4_xe((w0 >> 16u) & 0xFFu, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(3, 0),
+               uint4_xe(w0 >> 24u, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(4, 0),
+               uint4_xe(w1 & 0xFFu, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(5, 0),
+               uint4_xe((w1 >> 8u) & 0xFFu, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(6, 0),
+               uint4_xe((w1 >> 16u) & 0xFFu, 0u, 0u, 0u));
+    imageStore(xe_texture_load_dest_image, coords + int2_xe(7, 0),
+               uint4_xe(w1 >> 24u, 0u, 0u, 0u));
+  } else {
+    for (uint i = 0u; i < 8u; ++i) {
+      if (position.x + i >= width) {
+        break;
+      }
+      uint word = (i < 4u) ? packed_bytes.x : packed_bytes.y;
+      uint shift = (i & 3u) << 3u;
+      imageStore(xe_texture_load_dest_image, coords + int2_xe(int(i), 0),
+                 uint4_xe((word >> shift) & 0xFFu, 0u, 0u, 0u));
+    }
+  }
+}
+
+entry_bindings_begin_compute_xe
+  XE_TEXTURE_LOAD_PUSH_CONST_BINDING
+  entry_binding_next_xe
+  byte_buffer_binding_xe(xe_texture_load_source, buffer(2))
+entry_bindings_end_inputs_begin_compute_xe
+  entry_in_global_thread_id_xe
+entry_inputs_end_code_begin_compute_xe
+#else
 XE_TEXTURE_LOAD_ENTRY(8)
+#endif
 {
   // 1 thread = 16 blocks.
   XeTextureLoadInfo load_info = XeTextureLoadGetInfo(pass_push_consts_xe);
@@ -18,12 +73,25 @@ XE_TEXTURE_LOAD_ENTRY(8)
   if (any(greater_than_equal_xe(block_index.xy, load_info.size_blocks.xy))) {
     return;
   }
+  uint block_offset_guest =
+      XeTextureLoadSourceAddress(load_info, block_index, 0u);
+#ifdef XE_TEXTURE_LOAD_8BPB_IMAGE
+  XeTextureLoadStore8Texels8bpb(
+      block_index.xy, load_info.size_blocks.x,
+      byte_buffer_align8_load8_xe(xe_texture_load_source, block_offset_guest));
+  dont_flatten_xe if (block_index.x + 8u < load_info.size_blocks.x) {
+    block_offset_guest +=
+        XeTextureLoadLocalXAddressXor(8u, 0u, load_info.is_tiled);
+    XeTextureLoadStore8Texels8bpb(
+        block_index.xy + uint2_xe(8u, 0u), load_info.size_blocks.x,
+        byte_buffer_align8_load8_xe(xe_texture_load_source,
+                                    block_offset_guest));
+  }
+#else
   uint block_offset_host =
       load_info.host_offset +
       uint(XeTextureHostLinearOffset(int3_xe(block_index), load_info.host_pitch,
                                      load_info.size_blocks.y, 1u));
-  uint block_offset_guest =
-      XeTextureLoadSourceAddress(load_info, block_index, 0u);
   byte_buffer_align16_store16_xe(
       xe_texture_load_dest, block_offset_host,
       uint4_xe(
@@ -33,5 +101,6 @@ XE_TEXTURE_LOAD_ENTRY(8)
               xe_texture_load_source,
               block_offset_guest +
                   XeTextureLoadLocalXAddressXor(8u, 0u, load_info.is_tiled))));
+#endif
 }
 entry_code_end_compute_xe
