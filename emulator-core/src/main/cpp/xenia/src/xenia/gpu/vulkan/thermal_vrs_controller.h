@@ -32,13 +32,28 @@ inline uint32_t ClampShadingRateToMaxFragmentSize(uint32_t rate,
   return ((width == 2u) ? 1u : 0u) | ((height == 2u) ? 2u : 0u);
 }
 
+// Surgical guard for 1x MSAA hardware VRS on bandwidth/fillrate-bound 1x 3D
+// titles (e.g. Capcom MT Framework): restricts coarse shading strictly to
+// depth-tested 3D color geometry, preserving 1x1 native sharpness on UI/HUD,
+// menus, 2D post-FX quads (kRectangleList / !z_enable), alpha-test/cutout
+// surfaces (kills_pixels), depth-writing shaders, and shadow/depth-only passes.
+constexpr bool Is1xDrawEligibleFor3dVrs(bool allow_1x_3d, bool z_enable,
+                                        bool is_rectangle_list,
+                                        uint32_t color_write_mask,
+                                        bool writes_depth, bool kills_pixels,
+                                        bool memexport_written) {
+  return allow_1x_3d && z_enable && !is_rectangle_list &&
+         color_write_mask != 0u && !writes_depth && !kills_pixels &&
+         !memexport_written;
+}
+
 inline uint32_t SelectDrawShadingRate(int32_t manual_rate,
                                       bool auto_vrs_enabled,
                                       uint32_t thermal_rate, bool is_1x_rt,
                                       bool memexport_written,
-                                      uint32_t max_width,
-                                      uint32_t max_height) {
-  if (is_1x_rt || memexport_written) {
+                                      uint32_t max_width, uint32_t max_height,
+                                      bool allow_1x_rt = false) {
+  if ((is_1x_rt && !allow_1x_rt) || memexport_written) {
     return 0u;
   }
   uint32_t requested = 0u;

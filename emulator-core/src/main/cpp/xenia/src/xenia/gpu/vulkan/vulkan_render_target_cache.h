@@ -1235,6 +1235,10 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
   // vulkan_direct_host_resolve_owned_rects: the rectangles of the resolve
   // source range owned by render targets of the resolve's kind.
   std::vector<ResolveCopyDumpRectangle> direct_host_owned_rectangles_;
+  // Reusable scratch for vulkan_debug_gpu_probe transfer filtering (avoids
+  // constructing/destroying 5 std::vectors on the stack on every draw).
+  std::array<std::vector<Transfer>, 1 + xenos::kMaxColorRenderTargets>
+      probe_transfers_;
   // vulkan_resolve_dest_diag: the condition that rejected the last direct
   // host resolve, reported by VkDirectRefused.
   const char* direct_refuse_reason_ = nullptr;

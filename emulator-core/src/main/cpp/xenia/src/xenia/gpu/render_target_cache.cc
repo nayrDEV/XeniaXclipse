@@ -617,6 +617,11 @@ void RenderTargetCache::DestroyAllRenderTargets(bool shutting_down) {
   ownership_ranges_.clear();
   resolve_cleared_render_targets_.clear();
   last_update_height_used_ = 0;
+  std::memset(last_update_used_render_targets_, 0,
+              sizeof(last_update_used_render_targets_));
+  std::memset(last_update_accumulated_render_targets_, 0,
+              sizeof(last_update_accumulated_render_targets_));
+  are_accumulated_render_targets_valid_ = false;
   if (!shutting_down) {
     ownership_ranges_.emplace(
         std::piecewise_construct, std::forward_as_tuple(uint32_t(0)),
@@ -637,6 +642,11 @@ void RenderTargetCache::ShutdownCommon() { DestroyAllRenderTargets(true); }
 void RenderTargetCache::ClearCache() {
   // Render targets may be recreated with new contents.
   resolve_cleared_render_targets_.clear();
+  std::memset(last_update_used_render_targets_, 0,
+              sizeof(last_update_used_render_targets_));
+  std::memset(last_update_accumulated_render_targets_, 0,
+              sizeof(last_update_accumulated_render_targets_));
+  are_accumulated_render_targets_valid_ = false;
   // Keep only render targets currently owning any EDRAM data.
   if (!render_targets_.empty()) {
     std::unordered_set<RenderTargetKey, RenderTargetKey::Hasher>
@@ -1611,7 +1621,11 @@ bool RenderTargetCache::Update(bool is_rasterization_done,
     rt_key.scale_native = uint32_t(scale_native);
     rt_key.host_2x = uint32_t(host_2x);
     if (!interlock_barrier_only) {
-      RenderTarget* render_target = GetOrCreateRenderTarget(rt_key);
+      RenderTarget* cached_rt = last_update_used_render_targets_[rt_bit_index];
+      RenderTarget* render_target =
+          (cached_rt && cached_rt->key() == rt_key)
+              ? cached_rt
+              : GetOrCreateRenderTarget(rt_key);
       if (!render_target ||
           !EnsureRenderTargetHeight(render_target, height_used)) {
         return false;

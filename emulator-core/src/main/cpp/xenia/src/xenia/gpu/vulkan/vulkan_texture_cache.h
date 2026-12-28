@@ -53,6 +53,9 @@ class VulkanTextureCache final : public TextureCache {
     // bounds or hazard updates shared memory alone and invalidates prior
     // coverage for the overwritten rows in the same frame.
     uint32_t wrote_texture;
+    // 0 = ineligible, 1 = eligible unswapped, 2 = eligible with copy_dest_swap
+    // (R<->B delegated to hardware VkImageView VkComponentMapping).
+    uint32_t copy_image_eligible = 0;
     // Memory is reused across scenes, so coverage must only trust resolves
     // from the frame being served.
     uint64_t frame;
@@ -86,7 +89,30 @@ class VulkanTextureCache final : public TextureCache {
   VkImageView GetResolveDestStorageViewForCompute(
       uint32_t base, uint32_t pitch_div_32, xenos::TextureFormat format,
       bool is_depth, uint32_t endian, uint32_t* base_delta_out,
-      ResolveDestTextureInfo* info_out, bool depth_into_8888 = false) const;
+      ResolveDestTextureInfo* info_out, bool depth_into_8888 = false,
+      bool* copy_only_out = nullptr) const;
+  // Returns whether `info` refers to a promoted 2D color texture whose Vulkan
+  // format matches `src_vk_format` and whose bounds cover the destination
+  // rectangle, so the resolve can copy directly via vkCmdCopyImage.
+  bool CanCopyImageToResolveDest(const ResolveDestTextureInfo& info,
+                                 VkFormat src_vk_format, int32_t dst_x,
+                                 int32_t dst_y, uint32_t width,
+                                 uint32_t height,
+                                 bool copy_dest_swap = false) const;
+  // Transitions the promoted resolve destination texture to
+  // TRANSFER_DST_OPTIMAL for a direct vkCmdCopyImage resolve.
+  void BeginResolveDestTransferCopy(const ResolveDestTextureInfo& info);
+  // Records vkCmdCopyImage from a 1x color render target in
+  // TRANSFER_SRC_OPTIMAL directly into the promoted destination texture.
+  void RecordResolveDestCopyImage(VkImage src_image, uint32_t src_x,
+                                  uint32_t src_y, uint32_t dst_x,
+                                  uint32_t dst_y, uint32_t width,
+                                  uint32_t height,
+                                  const ResolveDestTextureInfo& info,
+                                  bool copy_dest_swap = false);
+  // Returns true if a partial compute store would mix unswapped/swapped R<->B
+  // pixels in a texture whose last full write came from a swapped copy_image.
+  bool IsResolveDestSwappedRB(const ResolveDestTextureInfo& info) const;
   // Creates the texture for a 2D color resolve destination before the resolve,
   // so the render target cache can store into it on the first frame instead of
   // waiting for the game to sample it later.
@@ -220,6 +246,9 @@ class VulkanTextureCache final : public TextureCache {
                                 uint32_t height, xenos::TextureFormat format,
                                 uint32_t endian, uint64_t frame) const;
   bool ShouldPromoteToResolveDest(const TextureKey& key) const;
+  bool ShouldPromoteAsDccCopyOnly(const TextureKey& key,
+                                  VkFormat host_format) const;
+  void RefreshBindingsForSwappedRBChange(VulkanTexture& texture);
   // The format of the image of a texture with the key, and with mutable
   // formats the other one of its unsigned and signed versions.
   void GetTextureImageFormats(const TextureKey& key,
@@ -554,6 +583,13 @@ class VulkanTextureCache final : public TextureCache {
 
    private:
     VkImageView resolve_dest_storage_view_ = VK_NULL_HANDLE;
+    // Promoted for direct vkCmdCopyImage resolves without STORAGE usage so the
+    // image preserves hardware DCC and stays in SHADER_READ_ONLY_OPTIMAL.
+    bool resolve_dest_copy_only_ = false;
+    // True when image texels were copied raw from an unswapped RT for a
+    // copy_dest_swap=1 resolve; GetView applies SwapRedBlueHostSwizzle via
+    // zero-cost hardware VkComponentMapping.
+    bool contents_swapped_rb_ = false;
     // BUG-15: Per-slice 2D uint storage views for promoted k2DOrStacked array
     // textures (layers 1..array_layers-1; layer 0 is resolve_dest_storage_view_).
     // Destroyed in ~VulkanTexture().
@@ -621,6 +657,21 @@ class VulkanTextureCache final : public TextureCache {
         VkImageView view, std::vector<VkImageView> slice_views = {}) {
       resolve_dest_storage_view_ = view;
       resolve_dest_slice_views_ = std::move(slice_views);
+    }
+    void SetResolveDestCopyOnly() { resolve_dest_copy_only_ = true; }
+    bool is_resolve_dest_copy_only() const { return resolve_dest_copy_only_; }
+    bool is_resolve_dest_promoted() const {
+      return resolve_dest_storage_view_ != VK_NULL_HANDLE ||
+             resolve_dest_copy_only_;
+    }
+    bool contents_swapped_rb() const { return contents_swapped_rb_; }
+    bool SetContentsSwappedRB(bool swapped) {
+      if (contents_swapped_rb_ == swapped) {
+        return false;
+      }
+      contents_swapped_rb_ = swapped;
+      last_view_ = VK_NULL_HANDLE;
+      return true;
     }
     VkImageView load_storage_view() const { return load_storage_view_; }
     void SetLoadStorageView(VkImageView view, VkFormat format) {

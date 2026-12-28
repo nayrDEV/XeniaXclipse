@@ -735,6 +735,65 @@ constexpr bool MatchResolveDest2DArraySlice(uint32_t base_delta,
   return true;
 }
 
+// Swaps R (channel 0) <-> B (channel 2) inside a 12-bit packed host texture
+// swizzle (4 lanes x 3 bits: 0=R, 1=G, 2=B, 3=A, 4=0, 5=1). Used when a direct
+// vkCmdCopyImage resolve copies an unswapped render target into a texture whose
+// guest resolve set copy_dest_swap=1, delegating the R<->B swap to zero-cost
+// VkImageView VkComponentMapping hardware swizzling.
+constexpr uint32_t SwapRedBlueHostSwizzle(uint32_t host_swizzle) {
+  uint32_t swapped = 0u;
+  for (uint32_t i = 0u; i < 4u; ++i) {
+    uint32_t c = (host_swizzle >> (3u * i)) & 0b111u;
+    if (c == 0u) {
+      c = 2u;
+    } else if (c == 2u) {
+      c = 0u;
+    }
+    swapped |= (c << (3u * i));
+  }
+  return swapped;
+}
+
+// Guards channel-order consistency when vkCmdCopyImage writes directly into a
+// promoted texture: changing R<->B swapped state is only safe when overwriting
+// the entire surface (or an uninitialized image), and copy_dest_swap=1 requires
+// hardware VkImageView swizzle support on a 4-channel RGBA format.
+constexpr bool CanDirectResolveCopyImageApplySwappedRB(
+    bool copy_dest_swap, bool image_view_format_swizzle,
+    bool format_supports_rb_swap, bool full_surface_copy,
+    bool texture_is_undefined, bool texture_contents_swapped_rb) {
+  if (!copy_dest_swap) {
+    return full_surface_copy || texture_is_undefined ||
+           !texture_contents_swapped_rb;
+  }
+  if (!image_view_format_swizzle || !format_supports_rb_swap) {
+    return false;
+  }
+  return full_surface_copy || texture_is_undefined ||
+         texture_contents_swapped_rb;
+}
+
+// Direct 1x (or single-sample-storage) texture-only color resolve via
+// vkCmdCopyImage instead of a compute imageStore dispatch. Preserves hardware
+// DCC on RDNA2/Xclipse and skips shared_memory compute-write barriers and
+// transient descriptor allocations when source and destination formats match.
+constexpr bool CanUseDirectResolveCopyImage(
+    bool copy_image_enabled, bool color_texture_only, bool resolve_is_depth,
+    bool draw_resolution_scaled, bool host_render_scale_downscale,
+    bool copy_shader_is_fast, bool has_dest_texture, uint32_t source_count,
+    bool source_is_2x2, bool source_is_1x_or_single_sample_storage,
+    bool source_has_conversion_or_scale_flags, bool copy_dest_swap,
+    bool copy_dest_exp_bias, bool copy_dest_array,
+    bool allow_rb_swap_via_view = false) {
+  return copy_image_enabled && color_texture_only && !resolve_is_depth &&
+         !draw_resolution_scaled && !host_render_scale_downscale &&
+         copy_shader_is_fast && has_dest_texture && source_count == 1u &&
+         !source_is_2x2 && source_is_1x_or_single_sample_storage &&
+         !source_has_conversion_or_scale_flags &&
+         (!copy_dest_swap || allow_rb_swap_via_view) && !copy_dest_exp_bias &&
+         !copy_dest_array;
+}
+
 }  // namespace resolve_opts
 }  // namespace vulkan
 }  // namespace gpu

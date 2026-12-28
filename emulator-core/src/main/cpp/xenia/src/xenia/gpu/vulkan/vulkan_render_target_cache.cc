@@ -188,6 +188,22 @@ DEFINE_bool(
     "debug.xendroid.resolve_color_texture_only.",
     "Vulkan");
 DEFINE_bool(
+    vulkan_direct_host_resolve_copy_image, false,
+    "With vulkan_direct_host_resolve + color_texture_only: use hardware "
+    "vkCmdCopyImage instead of a compute imageStore dispatch for 1x (or "
+    "single-sample-storage) contiguous same-format color resolves directly "
+    "into their promoted texture. Runtime override: "
+    "debug.xendroid.resolve_copy_image.",
+    "Vulkan");
+DEFINE_bool(
+    vulkan_direct_host_resolve_dcc_textures, false,
+    "With vulkan_direct_host_resolve_copy_image + color_texture_only (and "
+    "vulkan_in_pass_resolve=false): promote copy-image-eligible 1x 2D color "
+    "resolve destinations without VK_IMAGE_USAGE_STORAGE_BIT so RDNA2/Xclipse "
+    "preserves hardware DCC and SHADER_READ_ONLY_OPTIMAL sampling. Startup "
+    "override: debug.xendroid.resolve_dcc_textures.",
+    "Vulkan");
+DEFINE_bool(
     vulkan_direct_host_resolve_owned_rects, false,
     "With vulkan_direct_host_resolve: use only source rectangles whose render "
     "target kind (color or depth) matches the resolve. EDRAM ranges currently "
@@ -4151,6 +4167,7 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
         prepromote_desc.endian, prepromote_desc.width, prepromote_desc.height);
   }
   VkImageView texture_view = VK_NULL_HANDLE;
+  bool texture_copy_only = false;
   int32_t texture_delta_x = 0, texture_delta_y = 0;
   uint32_t texture_depth_flags = 0;
   // vulkan_resolve_dest_diag: why the resolve did not store into a texture.
@@ -4169,6 +4186,10 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
     // decodes k_24_8 as 24-bit unorm and k_24_8_FLOAT as 20e4 float depth,
     // and so does the store.
     uint32_t base_delta = 0;
+    const bool allow_copy_only_lookup =
+        !resolve_is_depth && cvars::vulkan_direct_host_resolve_copy_image &&
+        ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
+         cvars::vulkan_direct_host_resolve_color_texture_only);
     texture_view = texture_cache.GetResolveDestStorageViewForCompute(
         dest_base_unadjusted,
         resolve_info.copy_dest_coordinate_info.pitch_aligned_div_32,
@@ -4176,15 +4197,20 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
             resolve_info.copy_dest_info.copy_dest_format)),
         resolve_is_depth, uint32_t(resolve_info.copy_dest_info.copy_dest_endian),
         &base_delta, &texture_info,
-        cvars::vulkan_direct_host_resolve_depth_to_8888);
-    if (texture_view == VK_NULL_HANDLE) {
+        cvars::vulkan_direct_host_resolve_depth_to_8888,
+        allow_copy_only_lookup ? &texture_copy_only : nullptr);
+    const bool found_dest_texture =
+        texture_view != VK_NULL_HANDLE || texture_copy_only;
+    if (!found_dest_texture) {
       texture_refusal = "no promoted texture in the format";
     } else if (!GetResolveDestTextureDelta(resolve_info, base_delta,
                                            texture_delta_x, texture_delta_y)) {
       texture_view = VK_NULL_HANDLE;
+      texture_copy_only = false;
+      texture_info.texture = nullptr;
       texture_refusal = "strip offset";
     }
-    if (texture_view != VK_NULL_HANDLE) {
+    if (texture_view != VK_NULL_HANDLE || texture_copy_only) {
       const int32_t origin_x =
           int32_t(resolve_info.copy_dest_x0) + texture_delta_x;
       const int32_t origin_y =
@@ -4196,12 +4222,16 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
           uint32_t(origin_x) >= texture_info.width ||
           uint32_t(origin_y) >= texture_info.height) {
         texture_view = VK_NULL_HANDLE;
+        texture_copy_only = false;
+        texture_info.texture = nullptr;
         texture_refusal = "outside the texture";
       } else if (texture_info.array_layers > 1u &&
                  (resolve_info.copy_dest_info.copy_dest_array ||
                   uint64_t(origin_y) + uint64_t(resolve_height) >
                       uint64_t(texture_info.height))) {
         texture_view = VK_NULL_HANDLE;
+        texture_copy_only = false;
+        texture_info.texture = nullptr;
         texture_refusal = "multi-slice or array-tiled resolve";
       } else if (resolve_is_depth && xenos::TextureFormat(texture_info.format) ==
                                          xenos::TextureFormat::k_24_8_FLOAT) {
@@ -4569,6 +4599,209 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
     }
   }
 
+  // Shared contiguous affine RT-offset solver used by both the direct
+  // vkCmdCopyImage resolve fast-path and mip-chain ResolveLink copies.
+  auto compute_contiguous_source_offset =
+      [&](const DirectHostResolveSource& src, uint32_t& src_x_out,
+          uint32_t& src_y_out, uint32_t& resolve_w_out,
+          uint32_t& resolve_h_out) -> bool {
+    const uint32_t resolve_w = uint32_t(resolve_info.coordinate_info.width_div_8)
+                               << xenos::kResolveAlignmentPixelsLog2;
+    const uint32_t resolve_h = uint32_t(resolve_info.height_div_8)
+                               << xenos::kResolveAlignmentPixelsLog2;
+    const uint32_t pixel_x0 =
+        uint32_t(resolve_info.coordinate_info.edram_offset_x_div_8) << 3;
+    const uint32_t pixel_y0 =
+        uint32_t(resolve_info.coordinate_info.edram_offset_y_div_8) << 3;
+    const uint32_t tile_w =
+        (src.is_64bpp ? 40u : 80u) >>
+        uint32_t(src.msaa_samples >= xenos::MsaaSamples::k4X);
+    const uint32_t tile_h =
+        16u >> uint32_t(src.msaa_samples >= xenos::MsaaSamples::k2X);
+    const uint32_t src_base_tiles =
+        src.key.base_tiles - GetTilingBandSourceTileOffset(src.key);
+    const uint32_t src_pitch_tiles = src.key.GetPitchTiles();
+    if (!resolve_w || !resolve_h || !src_pitch_tiles || !tile_w || !tile_h) {
+      return false;
+    }
+    int64_t affine_dx = INT64_MAX;
+    int64_t affine_dy = INT64_MAX;
+    const uint32_t tiles_x = (resolve_w + tile_w - 1) / tile_w;
+    const uint32_t tiles_y = (resolve_h + tile_h - 1) / tile_h;
+    for (uint32_t ty = 0; ty <= tiles_y; ++ty) {
+      const uint32_t py = std::min(ty * tile_h, resolve_h - 1);
+      for (uint32_t tx = 0; tx <= tiles_x; ++tx) {
+        const uint32_t px = std::min(tx * tile_w, resolve_w - 1);
+        const uint32_t sx = px + pixel_x0;
+        const uint32_t sy = py + pixel_y0;
+        const uint32_t tile_x = sx / tile_w;
+        const uint32_t tile_y = sy / tile_h;
+        const uint32_t nonwrapped = dump_base + tile_y * dump_pitch + tile_x;
+        if (nonwrapped < src_base_tiles) {
+          return false;
+        }
+        const uint32_t linear = nonwrapped - src_base_tiles;
+        const uint32_t rt_tile_y = linear / src_pitch_tiles;
+        const uint32_t rt_tile_x = linear - rt_tile_y * src_pitch_tiles;
+        const int64_t texel_x =
+            int64_t(rt_tile_x) * tile_w + (sx - tile_x * tile_w);
+        const int64_t texel_y =
+            int64_t(rt_tile_y) * tile_h + (sy - tile_y * tile_h);
+        const int64_t dx = texel_x - int64_t(px);
+        const int64_t dy = texel_y - int64_t(py);
+        if (affine_dx == INT64_MAX) {
+          affine_dx = dx;
+          affine_dy = dy;
+        } else if (dx != affine_dx || dy != affine_dy) {
+          return false;
+        }
+      }
+    }
+    if (affine_dx < 0 || affine_dy < 0) {
+      return false;
+    }
+    const uint32_t rt_w = src.key.GetWidth();
+    if (!EnsureRenderTargetHeight(src.render_target,
+                                  uint32_t(affine_dy) + resolve_h)) {
+      return false;
+    }
+    const uint32_t rt_h = src.render_target->allocated_guest_height();
+    if (uint64_t(affine_dx) + resolve_w > rt_w ||
+        uint64_t(affine_dy) + resolve_h > rt_h) {
+      return false;
+    }
+    src_x_out = uint32_t(affine_dx);
+    src_y_out = uint32_t(affine_dy);
+    resolve_w_out = resolve_w;
+    resolve_h_out = resolve_h;
+    return true;
+  };
+
+  // Direct vkCmdCopyImage fast-path for texture-only 1x (or
+  // single-sample-storage) contiguous same-format color resolves. Skips
+  // compute dispatch, transient descriptors, and shared-memory compute-write
+  // barriers, and enables DCC-preserving copy-only promoted textures on RDNA2.
+  // When copy_dest_swap=1 on 4-channel RGBA formats, delegates R<->B swap to
+  // zero-cost hardware VkImageView VkComponentMapping swizzling.
+  const bool color_texture_only_active =
+      !resolve_is_depth &&
+      ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
+       cvars::vulkan_direct_host_resolve_color_texture_only);
+  const bool single_src_has_conv_flags =
+      sources.size() == 1 &&
+      (sources[0].flags &
+       (kDirectHostResolveColorFlagSourceGammaUnorm16 |
+        kDirectHostResolveColorFlagSourcePackFormatOverride |
+        kDirectHostResolveColorFlagSourceScale075 |
+        kDirectHostResolveColorFlagSourceHost2x)) != 0;
+  const bool single_src_1x_or_sss =
+      sources.size() == 1 &&
+      (sources[0].key.msaa_samples == xenos::MsaaSamples::k1X ||
+       msaa_single_sample_storage_);
+  const VkFormat single_src_vk_format =
+      (!resolve_is_depth && sources.size() == 1)
+          ? GetColorVulkanFormat(sources[0].key.GetColorFormat())
+          : VK_FORMAT_UNDEFINED;
+  const bool copy_dest_swap = resolve_info.copy_dest_info.copy_dest_swap != 0;
+  const bool single_src_rb_swap_via_view =
+      copy_dest_swap &&
+      command_processor_.GetVulkanDevice()
+          ->properties()
+          .imageViewFormatSwizzle &&
+      (single_src_vk_format == VK_FORMAT_R8G8B8A8_UNORM ||
+       single_src_vk_format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+       single_src_vk_format == VK_FORMAT_R16G16B16A16_SFLOAT);
+  const bool single_src_copy_image_base_shape =
+      !resolve_is_depth && !IsDrawResolutionScaled() &&
+      !host_render_scale_.IsDownscale() && copy_shader_is_fast &&
+      sources.size() == 1 && !sources[0].source_is_2x2 &&
+      single_src_1x_or_sss && !single_src_has_conv_flags &&
+      !resolve_info.copy_dest_info.copy_dest_exp_bias &&
+      !resolve_info.copy_dest_info.copy_dest_array;
+  const bool single_src_copy_image_shape =
+      single_src_copy_image_base_shape && !copy_dest_swap;
+  const bool single_src_copy_image_shape_rb_swap =
+      single_src_copy_image_base_shape && single_src_rb_swap_via_view;
+
+  bool used_copy_image = false;
+  bool to_texture = false;
+  bool scaled_buffer_ready = false;
+
+  if (resolve_opts::CanUseDirectResolveCopyImage(
+          cvars::vulkan_direct_host_resolve_copy_image,
+          color_texture_only_active, resolve_is_depth, IsDrawResolutionScaled(),
+          host_render_scale_.IsDownscale(), copy_shader_is_fast,
+          texture_info.texture != nullptr, uint32_t(sources.size()),
+          sources.size() == 1 ? sources[0].source_is_2x2 : true,
+          single_src_1x_or_sss, single_src_has_conv_flags, copy_dest_swap,
+          resolve_info.copy_dest_info.copy_dest_exp_bias != 0,
+          resolve_info.copy_dest_info.copy_dest_array != 0,
+          single_src_rb_swap_via_view)) {
+    uint32_t copy_src_x = 0, copy_src_y = 0, copy_w = 0, copy_h = 0;
+    const int32_t copy_dst_x =
+        int32_t(resolve_info.copy_dest_x0) + texture_delta_x;
+    const int32_t copy_dst_y =
+        int32_t(resolve_info.copy_dest_y0) + texture_delta_y;
+    if (compute_contiguous_source_offset(sources[0], copy_src_x, copy_src_y,
+                                         copy_w, copy_h) &&
+        texture_cache.CanCopyImageToResolveDest(
+            texture_info, single_src_vk_format, copy_dst_x, copy_dst_y, copy_w,
+            copy_h, copy_dest_swap)) {
+      VulkanRenderTarget& src_rt = *sources[0].render_target;
+      command_processor_.PushImageMemoryBarrier(
+          src_rt.image(),
+          ui::vulkan::util::InitializeSubresourceRange(
+              VK_IMAGE_ASPECT_COLOR_BIT),
+          src_rt.current_stage_mask(), VK_PIPELINE_STAGE_TRANSFER_BIT,
+          src_rt.current_access_mask(), VK_ACCESS_TRANSFER_READ_BIT,
+          src_rt.current_layout(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+      src_rt.SetUsage(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                      VK_ACCESS_TRANSFER_READ_BIT,
+                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+      texture_cache.BeginResolveDestTransferCopy(texture_info);
+      command_processor_.SubmitBarriers(true);
+      const bool copy_timed = OpenResolveCopyDispatchTimestamp(true);
+      texture_cache.RecordResolveDestCopyImage(
+          src_rt.image(), copy_src_x, copy_src_y, uint32_t(copy_dst_x),
+          uint32_t(copy_dst_y), copy_w, copy_h, texture_info, copy_dest_swap);
+      if (copy_timed) {
+        command_processor_.CloseMiscTimestamp();
+      }
+      if (cvars::log_gpu_frame_time_breakdown) {
+        static uint32_t copy_image_logged_count = 0;
+        const uint64_t log_key =
+            (uint64_t(last_resolve_key_) << 32) |
+            (uint64_t(copy_dest_swap) << 31) |
+            (uint64_t(texture_copy_only) << 30) | sources[0].key.key;
+        if (copy_image_logged_count < 32 &&
+            direct_resolves_logged_.insert(log_key).second) {
+          ++copy_image_logged_count;
+          XELOGI("VkCopyImageResolve: {}x{} fmt={} swap={} copy_only={} (#{})",
+                 copy_w, copy_h, uint32_t(resolve_color_format),
+                 uint32_t(copy_dest_swap), uint32_t(texture_copy_only),
+                 copy_image_logged_count);
+        }
+      }
+      used_copy_image = true;
+      to_texture = true;
+    }
+  }
+
+  if (!used_copy_image) {
+  if (texture_view != VK_NULL_HANDLE &&
+      texture_cache.IsResolveDestSwappedRB(texture_info)) {
+    const int32_t dst_x = int32_t(resolve_info.copy_dest_x0) + texture_delta_x;
+    const int32_t dst_y = int32_t(resolve_info.copy_dest_y0) + texture_delta_y;
+    const uint32_t res_w = uint32_t(resolve_info.coordinate_info.width_div_8)
+                           << xenos::kResolveAlignmentPixelsLog2;
+    const uint32_t res_h = uint32_t(resolve_info.height_div_8)
+                           << xenos::kResolveAlignmentPixelsLog2;
+    if (dst_x != 0 || dst_y != 0 || res_w != texture_info.width ||
+        res_h != texture_info.height) {
+      texture_view = VK_NULL_HANDLE;
+      texture_refusal = "partial compute on swapped-rb";
+    }
+  }
   // The variants also storing into the texture were picked with the others.
   for (const DirectHostResolveSource& source : sources) {
     if (texture_view != VK_NULL_HANDLE &&
@@ -4577,7 +4810,7 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       texture_refusal = source.is_64bpp ? "64bpp source" : "no store variant";
     }
   }
-  const bool to_texture = texture_view != VK_NULL_HANDLE;
+  to_texture = texture_view != VK_NULL_HANDLE;
   if (cvars::vulkan_resolve_dest_diag && texture_refusal &&
       resolve_dest_diag_logged_.size() < 256 &&
       resolve_dest_diag_logged_
@@ -4635,7 +4868,6 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   }
 
   VkDescriptorBufferInfo write_descriptor_set_dest_buffer_info = {};
-  bool scaled_buffer_ready = false;
   if (IsDrawResolutionScaled()) {
     uint32_t dest_address = resolve_info.copy_dest_base;
     uint32_t dest_length = resolve_info.copy_dest_extent_start -
@@ -4950,6 +5182,11 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   if (dispatch_timed) {
     command_processor_.CloseMiscTimestamp();
   }
+  if (scaled_buffer_ready) {
+    emit_scaled_dest_buffer_barrier(VK_ACCESS_SHADER_WRITE_BIT,
+                                    VK_ACCESS_SHADER_READ_BIT);
+  }
+  }  // if (!used_copy_image)
 
   if (to_texture) {
     texture_cache.MarkResolveDestWritten(texture_info,
@@ -4980,17 +5217,19 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
     dest_desc.endian = uint32_t(resolve_info.copy_dest_info.copy_dest_endian);
     dest_desc.is_array = uint32_t(resolve_info.copy_dest_info.copy_dest_array);
     dest_desc.wrote_texture = 0;
+    dest_desc.copy_image_eligible =
+        (sources.size() == 1 &&
+         sources[0].key.msaa_samples == xenos::MsaaSamples::k1X)
+            ? (single_src_copy_image_shape
+                   ? 1u
+                   : (single_src_copy_image_shape_rb_swap ? 2u : 0u))
+            : 0u;
     dest_desc.frame = command_processor_.GetCurrentFrame();
     texture_cache.NoteResolveDestination(dest_desc);
   } else if (!to_texture) {
     texture_cache.InvalidateResolveDestWrittenFrameInRange(
         resolve_info.copy_dest_extent_start,
         resolve_info.copy_dest_extent_length);
-  }
-
-  if (scaled_buffer_ready) {
-    emit_scaled_dest_buffer_barrier(VK_ACCESS_SHADER_WRITE_BIT,
-                                    VK_ACCESS_SHADER_READ_BIT);
   }
 
   // Direct-host resolves write at the draw scale. The texture the texels were
@@ -5015,78 +5254,13 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   // directly into resident mipmap levels via vkCmdCopyImage (preserving AFBC /
   // UBWC with zero VK_IMAGE_USAGE_STORAGE_BIT and zero reloads on the next
   // draw, including dest_base != 0 32x32 macro-tile offsets).
-  if (!resolve_is_depth && !IsDrawResolutionScaled() &&
-      !host_render_scale_.IsDownscale() && copy_shader_is_fast &&
-      sources.size() == 1 && !sources[0].source_is_2x2 &&
-      !(sources[0].flags & kDirectHostResolveColorFlagSourceGammaUnorm16) &&
+  if (single_src_copy_image_shape &&
       sources[0].key.msaa_samples == xenos::MsaaSamples::k1X &&
-      !resolve_info.copy_dest_info.copy_dest_swap &&
-      !resolve_info.copy_dest_info.copy_dest_exp_bias &&
-      !resolve_info.copy_dest_info.copy_dest_array) {
+      uint32_t(resolve_info.copy_dest_info.copy_dest_endian) < 4) {
     const DirectHostResolveSource& link_src = sources[0];
-    const uint32_t resolve_w = uint32_t(resolve_info.coordinate_info.width_div_8)
-                               << xenos::kResolveAlignmentPixelsLog2;
-    const uint32_t resolve_h = uint32_t(resolve_info.height_div_8)
-                               << xenos::kResolveAlignmentPixelsLog2;
-    const uint32_t pixel_x0 =
-        uint32_t(resolve_info.coordinate_info.edram_offset_x_div_8) << 3;
-    const uint32_t pixel_y0 =
-        uint32_t(resolve_info.coordinate_info.edram_offset_y_div_8) << 3;
-    const uint32_t tile_w = link_src.is_64bpp ? 40u : 80u;
-    constexpr uint32_t kTileH = 16u;
-    const uint32_t src_base_tiles =
-        link_src.key.base_tiles - GetTilingBandSourceTileOffset(link_src.key);
-    const uint32_t src_pitch_tiles = link_src.key.GetPitchTiles();
-    bool mapping_affine = resolve_w > 0 && resolve_h > 0 && src_pitch_tiles > 0;
-    int64_t affine_dx = INT64_MAX;
-    int64_t affine_dy = INT64_MAX;
-    if (mapping_affine) {
-      const uint32_t tiles_x = (resolve_w + tile_w - 1) / tile_w;
-      const uint32_t tiles_y = (resolve_h + kTileH - 1) / kTileH;
-      for (uint32_t ty = 0; ty <= tiles_y && mapping_affine; ++ty) {
-        const uint32_t py = std::min(ty * kTileH, resolve_h - 1);
-        for (uint32_t tx = 0; tx <= tiles_x; ++tx) {
-          const uint32_t px = std::min(tx * tile_w, resolve_w - 1);
-          const uint32_t sx = px + pixel_x0;
-          const uint32_t sy = py + pixel_y0;
-          const uint32_t tile_x = sx / tile_w;
-          const uint32_t tile_y = sy / kTileH;
-          const uint32_t nonwrapped = dump_base + tile_y * dump_pitch + tile_x;
-          if (nonwrapped < src_base_tiles) {
-            mapping_affine = false;
-            break;
-          }
-          const uint32_t linear = nonwrapped - src_base_tiles;
-          const uint32_t rt_tile_y = linear / src_pitch_tiles;
-          const uint32_t rt_tile_x = linear - rt_tile_y * src_pitch_tiles;
-          const int64_t texel_x =
-              int64_t(rt_tile_x) * tile_w + (sx - tile_x * tile_w);
-          const int64_t texel_y =
-              int64_t(rt_tile_y) * kTileH + (sy - tile_y * kTileH);
-          const int64_t dx = texel_x - int64_t(px);
-          const int64_t dy = texel_y - int64_t(py);
-          if (affine_dx == INT64_MAX) {
-            affine_dx = dx;
-            affine_dy = dy;
-          } else if (dx != affine_dx || dy != affine_dy) {
-            mapping_affine = false;
-            break;
-          }
-        }
-      }
-    }
-    const uint32_t rt_w = link_src.key.GetWidth();
-    if (mapping_affine && affine_dx >= 0 && affine_dy >= 0) {
-      if (!EnsureRenderTargetHeight(link_src.render_target,
-                                    uint32_t(affine_dy) + resolve_h)) {
-        mapping_affine = false;
-      }
-    }
-    const uint32_t rt_h = link_src.render_target->allocated_guest_height();
-    if (mapping_affine && affine_dx >= 0 && affine_dy >= 0 &&
-        uint64_t(affine_dx) + resolve_w <= rt_w &&
-        uint64_t(affine_dy) + resolve_h <= rt_h &&
-        uint32_t(resolve_info.copy_dest_info.copy_dest_endian) < 4) {
+    uint32_t link_src_x = 0, link_src_y = 0, resolve_w = 0, resolve_h = 0;
+    if (compute_contiguous_source_offset(link_src, link_src_x, link_src_y,
+                                         resolve_w, resolve_h)) {
       std::vector<VulkanTextureCache::ResolveLinkTarget> link_targets;
       texture_cache.BeginResolveLink(
           dest_base_unadjusted,
@@ -5107,21 +5281,23 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
         }
         if (!matched_targets.empty()) {
           VulkanRenderTarget& src_rt = *link_src.render_target;
-          command_processor_.PushImageMemoryBarrier(
-              src_rt.image(),
-              ui::vulkan::util::InitializeSubresourceRange(
-                  VK_IMAGE_ASPECT_COLOR_BIT),
-              src_rt.current_stage_mask(), VK_PIPELINE_STAGE_TRANSFER_BIT,
-              src_rt.current_access_mask(), VK_ACCESS_TRANSFER_READ_BIT,
-              src_rt.current_layout(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-          src_rt.SetUsage(VK_PIPELINE_STAGE_TRANSFER_BIT,
-                          VK_ACCESS_TRANSFER_READ_BIT,
-                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+          if (src_rt.current_layout() != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL) {
+            command_processor_.PushImageMemoryBarrier(
+                src_rt.image(),
+                ui::vulkan::util::InitializeSubresourceRange(
+                    VK_IMAGE_ASPECT_COLOR_BIT),
+                src_rt.current_stage_mask(), VK_PIPELINE_STAGE_TRANSFER_BIT,
+                src_rt.current_access_mask(), VK_ACCESS_TRANSFER_READ_BIT,
+                src_rt.current_layout(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            src_rt.SetUsage(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_ACCESS_TRANSFER_READ_BIT,
+                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+          }
+          command_processor_.SubmitBarriers(true);
           for (const auto& target : matched_targets) {
             texture_cache.RecordResolveLinkCopy(
                 src_rt.image(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                uint32_t(affine_dx), uint32_t(affine_dy), resolve_w, resolve_h,
-                target);
+                link_src_x, link_src_y, resolve_w, resolve_h, target);
           }
           texture_cache.EndResolveLink(matched_targets);
         }
@@ -6320,12 +6496,11 @@ bool VulkanRenderTargetCache::Update(
       // vulkan_debug_gpu_probe: what the ownership transfers cost - all of
       // them, or those between a 4x MSAA and a 1x surface at the same EDRAM
       // base, skipped (the destinations keep their old contents).
-      std::array<std::vector<Transfer>, 1 + xenos::kMaxColorRenderTargets>
-          probe_transfers;
       const int32_t gpu_probe = cvars::vulkan_debug_gpu_probe;
       if (gpu_probe &
           (kGpuProbeSkipTransfers | kGpuProbeSkipSameBaseMsaaTransfers)) {
         for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+          probe_transfers_[i].clear();
           const RenderTarget* dest = depth_and_color_render_targets[i];
           if ((gpu_probe & kGpuProbeSkipTransfers) || !dest) {
             continue;
@@ -6340,10 +6515,10 @@ bool VulkanRenderTargetCache::Update(
                 continue;
               }
             }
-            probe_transfers[i].push_back(transfer);
+            probe_transfers_[i].push_back(transfer);
           }
         }
-        update_transfers = probe_transfers.data();
+        update_transfers = probe_transfers_.data();
       }
       bool any_transfers = false;
       if (cvars::rt_cache_ownership_claim_memo) {

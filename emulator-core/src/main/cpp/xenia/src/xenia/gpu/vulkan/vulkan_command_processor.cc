@@ -114,6 +114,8 @@ DECLARE_bool(merge_tiling_bands_log);
 DECLARE_bool(vulkan_direct_host_resolve_4px);
 DECLARE_bool(vulkan_direct_host_resolve_texture_only);
 DECLARE_bool(vulkan_direct_host_resolve_color_texture_only);
+DECLARE_bool(vulkan_direct_host_resolve_copy_image);
+DECLARE_bool(vulkan_direct_host_resolve_dcc_textures);
 DECLARE_bool(vulkan_direct_host_resolve_prepromote);
 DECLARE_bool(vulkan_direct_host_resolve_format_alias);
 DECLARE_bool(vulkan_direct_host_resolve_owned_rects);
@@ -330,6 +332,13 @@ DEFINE_int32(
     "Coverage, depth and stencil stay per sample: edges keep their "
     "antialiasing, textures and lighting inside triangles get coarser. Can be "
     "switched at runtime (debug.xendroid.shading_rate).",
+    "GPU");
+DEFINE_bool(
+    vulkan_shading_rate_1x_3d, false,
+    "With vulkan_shading_rate / vulkan_auto_vrs_thermal: also apply coarse "
+    "shading to 1x MSAA depth-tested 3D color geometry draws (excluding UI/HUD, "
+    "2D post-FX rectangles, alpha-test kills_pixels, and depth-writing draws). "
+    "Runtime override: debug.xendroid.shading_rate_1x_3d.",
     "GPU");
 
 DEFINE_bool(
@@ -811,6 +820,12 @@ void PollDebugPropertyOverrides(CommandProcessor& command_processor) {
       "debug.xendroid.resolve_color_texture_only",
       "vulkan_direct_host_resolve_color_texture_only",
       cvars::vulkan_direct_host_resolve_color_texture_only);
+  PollDebugPropertyOverride("debug.xendroid.resolve_copy_image",
+                            "vulkan_direct_host_resolve_copy_image",
+                            cvars::vulkan_direct_host_resolve_copy_image);
+  PollDebugPropertyOverride("debug.xendroid.resolve_dcc_textures",
+                            "vulkan_direct_host_resolve_dcc_textures",
+                            cvars::vulkan_direct_host_resolve_dcc_textures);
   PollDebugPropertyOverride("debug.xendroid.resolve_prepromote",
                             "vulkan_direct_host_resolve_prepromote",
                             cvars::vulkan_direct_host_resolve_prepromote);
@@ -972,6 +987,9 @@ void PollDebugPropertyOverrides(CommandProcessor& command_processor) {
   PollDebugPropertyOverride("debug.xendroid.auto_vrs_thermal",
                             "vulkan_auto_vrs_thermal",
                             cvars::vulkan_auto_vrs_thermal);
+  PollDebugPropertyOverride("debug.xendroid.shading_rate_1x_3d",
+                            "vulkan_shading_rate_1x_3d",
+                            cvars::vulkan_shading_rate_1x_3d);
   PollDebugPropertyOverride("debug.xendroid.async_bind_on_replay",
                             "vulkan_async_pipeline_bind_on_replay",
                             cvars::vulkan_async_pipeline_bind_on_replay);
@@ -9729,8 +9747,18 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type,
              pixel_shader && device_properties.pipelineFragmentShadingRate) {
     const xenos::MsaaSamples guest_msaa_samples =
         regs.Get<reg::RB_SURFACE_INFO>().msaa_samples;
-    if (guest_msaa_samples != xenos::MsaaSamples::k1X &&
-        !pixel_shader->memexport_eM_written() &&
+    const bool is_1x_rt = guest_msaa_samples == xenos::MsaaSamples::k1X;
+    const bool allow_1x_3d =
+        is_1x_rt &&
+        Is1xDrawEligibleFor3dVrs(
+            cvars::vulkan_shading_rate_1x_3d,
+            normalized_depth_control.z_enable != 0,
+            regs.Get<reg::VGT_DRAW_INITIATOR>().prim_type ==
+                xenos::PrimitiveType::kRectangleList,
+            normalized_color_mask, pixel_shader->writes_depth(),
+            pixel_shader->kills_pixels(),
+            pixel_shader->memexport_eM_written() != 0);
+    if ((!is_1x_rt || allow_1x_3d) && !pixel_shader->memexport_eM_written() &&
         (uint32_t(1) << uint32_t(render_target_cache_->GetHostMsaaSamples(
              guest_msaa_samples))) <=
             uint32_t(
@@ -9744,11 +9772,10 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type,
          (cvars::host_alpha_to_coverage && (normalized_color_mask & 0xF)))) {
       draw_shading_rate_ = SelectDrawShadingRate(
           cvars::vulkan_shading_rate, cvars::vulkan_auto_vrs_thermal,
-          thermal_vrs_controller_.current_rate(),
-          guest_msaa_samples == xenos::MsaaSamples::k1X,
+          thermal_vrs_controller_.current_rate(), is_1x_rt,
           pixel_shader->memexport_eM_written() != 0,
           device_properties.maxFragmentSize.width,
-          device_properties.maxFragmentSize.height);
+          device_properties.maxFragmentSize.height, allow_1x_3d);
     }
   }
   const VulkanPipelineCache::DynamicState& active_dynamic_state =

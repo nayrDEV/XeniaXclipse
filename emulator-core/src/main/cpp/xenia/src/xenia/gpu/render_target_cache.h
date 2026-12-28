@@ -1044,7 +1044,7 @@ class RenderTargetCache {
   // update. 0 is depth, color starting from 1, nullptr if not bound.
   // Only valid for non-pixel-shader-interlock paths.
   RenderTarget*
-      last_update_used_render_targets_[1 + xenos::kMaxColorRenderTargets];
+      last_update_used_render_targets_[1 + xenos::kMaxColorRenderTargets] = {};
   // Keys of the color render targets of the last successful update whose
   // blending reads the destination, empty for the other slots. Cleared for
   // transfers gathered outside a draw, like before a resolve clear.
