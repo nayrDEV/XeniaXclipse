@@ -13,8 +13,8 @@ android {
         applicationId = "com.xeniaxclipse.emu"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-xclipse"
+        versionCode = 2
+        versionName = "0.2.0-xclipse"
 
         ndk {
             abiFilters += "arm64-v8a"

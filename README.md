@@ -6,7 +6,7 @@
 
 **Emulador de Xbox 360 para Android focado em Samsung Exynos + GPU AMD Xclipse (Mesa RADV)**
 
-[![Release](https://img.shields.io/github/v/release/nayrDEV/XeniaXclipse?include_prereleases&style=flat-square&color=D9304F&label=release)](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.1.0-xclipse)
+[![Release](https://img.shields.io/github/v/release/nayrDEV/XeniaXclipse?include_prereleases&style=flat-square&color=D9304F&label=release)](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.2.0-xclipse)
 [![Platform](https://img.shields.io/badge/Android-10%2B%20(arm64--v8a)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/nayrDEV/XeniaXclipse/releases)
 [![Target SoC](https://img.shields.io/badge/Suporte%20Principal-Exynos%201480%20%2F%20Xclipse%20530-FF5277?style=flat-square&logo=samsung&logoColor=white)](#suporte-de-hardware)
 [![Vulkan](https://img.shields.io/badge/Graphics-Vulkan%20%2B%20RADV%20Xclipse-AC162C?style=flat-square&logo=vulkan&logoColor=white)](#principais-recursos)
@@ -25,7 +25,7 @@
 
 O **XeniaXclipse** é um fork enxuto do **Xenia Canary / Xendroid+** feito especificamente para smartphones **Samsung Exynos com GPU AMD Xclipse (RDNA)** rodando **Mesa RADV (`radv-xclipse`)**. Em vez de flags de Adreno/Turnip ou ajustes manuais infinitos, o app aplica automaticamente otimizações exatas de GPU, afinidade Big/Little de CPU, perfis por engine e correções por jogo, com UI leve em Material 3 e gerenciador de drivers integrado.
 
-> **Status `v0.1.0-xclipse` (Beta):** foco e validação real em **Exynos 1480 / Xclipse 530 (Galaxy A55 5G)**. Outros chips Xclipse já possuem perfil HAL em código, mas ainda não foram testados em aparelho real.
+> **Status `v0.2.0-xclipse` (Beta):** foco e validação real em **Exynos 1480 / Xclipse 530 (Galaxy A55 5G)**. Outros chips Xclipse já possuem perfil HAL em código, mas ainda não foram testados em aparelho real.
 
 ---
 
@@ -59,7 +59,7 @@ Mesma cena exata (**Gears of War 1 — Ato 1, saída da cela**), **720p nativo**
 
 ## Suporte de Hardware
 
-| SoC / Chipset | GPU (RADV codename) | CUs (perfil HAL) | Status na `v0.1.0` | Observações |
+| SoC / Chipset | GPU (RADV codename) | CUs (perfil HAL) | Status na `v0.2.0` | Observações |
 |---|---|---:|:---:|---|
 | **Exynos 1480** (`s5e8845`) | **Xclipse 530** (`TITAN`) | 2 | **Suporte Principal (Testado)** | Validado no **Galaxy A55 5G** (Android 17, RADV v1.9.5). Alvo de todas as medições desta release. |
 | Exynos 1580 (`s5e8855`) | Xclipse 540 (`ARIEL`) | 4 | Não testado (perfil HAL pronto) | `RADV_XCLIPSE_PBB=1`, `NOPF=1` configurados automaticamente. |
@@ -82,6 +82,7 @@ Medições reais no **Galaxy A55 5G (Exynos 1480 / Xclipse 530 / Mesa RADV v1.9.
 | **NFS: Most Wanted (2005)** | `454107D9` | EA Render | **32.95 avg** (picos `35.5` na pista) | `100% @ 1300 MHz` • `66–71 °C` | `6–8 FPS` (garagem c/ R2SS IMR) → `31.1–32.95 FPS` na corrida |
 | **Portal: Still Alive** (GOD) | `58410960` | Source Engine | **29.9 HUD** (`24.96 avg` c/ loading) | `73% @ 648 MHz` • `52 °C` | Boot GOD→Menu 3D: `1/6` → `5/5` (`100%`) estável |
 | **The Sims 3** | `454108E2` | EAGL | **60** mapa / **30** casa / **18.6** vizinhança | `75% @ 648 MHz` • `56 °C` | Barreiras de textura na vizinhança: `67.2 → 0.0 / frame` (`-100%`) |
+| **Resident Evil: Revelations** | `43430833` | MT Framework (`[ENG-MTF]`) | **30.0 travados** (título, deck parado e andando) | `83–87% @ 960–1152 MHz` • `54 °C` | Título `24.9 → 30.0 FPS`; resolves `-41%` (`vkCmdCopyImage` R↔B + DCC); GPU `68 °C @ 100% → 54 °C @ 86%` (`-14 °C`) |
 
 ### Correção Automática de Sombras (Gears of War 1)
 
@@ -100,9 +101,10 @@ O APK já embute **503 patches** e ativa automaticamente o patch oficial **Black
 ## Principais Recursos
 
 - **Driver RADV automatizado:** catálogo integrado ligado ao GitHub **`JimVulkan/radv-xclipse`**, importação de `.zip` local com validação ELF64/SHA-256, probe Vulkan em processo isolado (`:driver_probe`), limpeza automática de cache de shader na troca de driver e **BootCanary** com rollback apenas em crash real.
-- **Hierarquia automática de 4 camadas:** `Global RADV (10 defaults exatos)` → `Perfil da Engine (detecção .xex/VFS: Source, UE3, XNA, Unity, MT Framework, CryEngine, RAGE)` → `Quirks por Title ID` → `Config do Usuário` (sempre vence).
-- **Otimizações de GPU para Xclipse (RDNA2):** resolves diretos `format_alias` bit-exato, `depth_owned_rects`, resolves `texture_only` (color/depth), FP16 seletivo com guarda de dataflow em pixel shaders (`spirv_ps_relaxed_precision`), upload `BC1–BC5` direto para imagem, `shm_coalesce_stop_at_texture_watch` e `shm_hoist_unused_in_submission` (`-64,6%` quebras de pass no NFS MW).
+- **Hierarquia automática de 4 camadas com código por engine:** `Global RADV (10 defaults exatos)` → `Perfil da Engine` (detecção automática `.xex`/VFS com códigos dedicados `[ENG-SRC]`, `[ENG-UE3]`, `[ENG-MTF]`, `[ENG-XNA]`, `[ENG-UNI]`, `[ENG-CRY]`, `[ENG-RAGE]` e suporte a quirks condicionados a RADV) → `Quirks por Title ID` → `Config do Usuário` (sempre vence).
+- **Otimizações de GPU para Xclipse (RDNA2):** resolves diretos `format_alias` bit-exato, `depth_owned_rects`, resolves `texture_only` (color/depth), **`vkCmdCopyImage` direto para resolves 1× color com swizzle R↔B em hardware (`VkComponentMapping`) e preservação de DCC RDNA2 desde o Frame 0**, **VRS `2×1` seletivo para passes 1× 3D** (mantendo UI/HUD/pós-FX em `1×1`), FP16 seletivo com guarda de dataflow em pixel shaders (`spirv_ps_relaxed_precision`), upload `load_to_image` direto para `BC1–BC5`, `k_8` (8bpb) e `RGBA32F` (128bpb), fast-path no `RenderTargetCache`, `shm_coalesce_stop_at_texture_watch` e `shm_hoist_unused_in_submission` (`-64,6%` quebras de pass no NFS MW).
 - **Otimizações de CPU/JIT ARM64 (`Mordidas 1–7`):** afinidade Big/Little (`Guest CPU 0..5` nos Cortex-A78, `I/O` e compilação de pipelines nos Cortex-A55), rastreio preciso de clobber de GPRs voláteis (`-83%` a `-97%` spills), atomics LSE (`casal`/`ldaddal`), remoção de `CONTEXT_BARRIER` redundante antes de branches (`0 → 3.500+` loops promovidos), `SpinPark` em busy-waits D3D, peepholes A64, fast paths VMX128 FP de 1 instrução, mutex TTAS+`tpidr_el0`, relógio `cntvct_el0`, correção de vazamento de 40 MiB no XMA e `vulkan_memoize_system_constants`.
+- **Modo Log (Diagnóstico em 1 toque):** toggle em **Ajustes → Diagnóstico** que ativa profiling detalhado via CLI (sem sujar o `.toml`), grava telemetria 1 Hz de GPU + uso de CPU por thread (`/proc/self/task/*/stat`) + clocks Big/Little, exibe pill `● LOG` no HUD e exporta um pacote `.zip` pronto para compartilhar (`00_README_REPORT.txt`, telemetria, `xe.log`, configs e logcat).
 - **UI leve em Material 3:** 3 abas (`Jogos`, `Drivers`, `Ajustes`), presets prontos (`Padrão Xclipse`, `Agressivo / Max FPS`, `Econômico 0.75x / 30 FPS`, `Alta Precisão`), menu rápido in-game sem ANR, diálogos nativos do Xbox 360 (teclado virtual, MessageBox, troca de disco), controles virtuais estilo Xendroid+ com **auto-hide quando um gamepad físico é conectado** e suporte a `PAL-50`.
 - **503 patches embutidos** no APK (override por arquivos locais em `compose/patches/`).
 
@@ -110,7 +112,7 @@ O APK já embute **503 patches** e ativa automaticamente o patch oficial **Black
 
 ## Instalação
 
-1. Baixe o APK em [**Releases → `v0.1.0-xclipse`**](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.1.0-xclipse) (`XeniaXclipse-v0.1.0-arm64.apk`).
+1. Baixe o APK em [**Releases → `v0.2.0-xclipse`**](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.2.0-xclipse) (`XeniaXclipse-v0.2.0-arm64.apk`).
 2. Instale no aparelho (**Android 10+**, `arm64-v8a`) e conceda acesso ao armazenamento quando solicitado.
 3. Na aba **Drivers**, baixe uma build Android do `JimVulkan/radv-xclipse` ou importe um `.zip` local.
 4. Na aba **Jogos**, aponte para a pasta com seus backups legais de Xbox 360 (`.iso`, `.xex`, `.zar` ou `GOD`).
@@ -136,13 +138,13 @@ O APK gerado sai em `app/build/outputs/apk/release/app-release.apk`.
 
 ---
 
-## Limitações Conhecidas (`v0.1.0`)
+## Limitações Conhecidas (`v0.2.0`)
 
 - **Apenas Exynos 1480 / Xclipse 530 foi testado em hardware real.** Os demais perfis Xclipse existem no HAL (`xclipse_profile.h`), mas não estão validados.
 - **The Sims 3 (vizinhança zoom-out)** ainda fica em ~`18.6 FPS` por gargalo de CPU guest (GPU sobra em `75% @ 648 MHz`).
 - **Térmica do A55:** sessões longas acima de `70 °C` fazem o governador reduzir o clock da GPU/CPU. Use o preset **Econômico (Bateria / 30 FPS)** para sessões prolongadas.
 - **`render_scale_075x` (960×540)** é opcional/experimental (mais rápido e frio, porém mais serrilhado).
-- **Build assinada com chave de debug** nesta beta `v0.1.0`.
+- **Build assinada com chave de debug** nesta beta `v0.2.0`.
 
 ## Documentação Técnica
 
