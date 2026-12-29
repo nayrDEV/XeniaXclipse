@@ -6,7 +6,7 @@
 
 **Emulador de Xbox 360 para Android focado em Samsung Exynos + GPU AMD Xclipse (Mesa RADV)**
 
-[![Release](https://img.shields.io/github/v/release/nayrDEV/XeniaXclipse?include_prereleases&style=flat-square&color=D9304F&label=release)](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.2.0-xclipse)
+[![Release](https://img.shields.io/github/v/release/nayrDEV/XeniaXclipse?include_prereleases&style=flat-square&color=D9304F&label=release)](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.3.0-xclipse)
 [![Platform](https://img.shields.io/badge/Android-10%2B%20(arm64--v8a)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/nayrDEV/XeniaXclipse/releases)
 [![Target SoC](https://img.shields.io/badge/Suporte%20Principal-Exynos%201480%20%2F%20Xclipse%20530-FF5277?style=flat-square&logo=samsung&logoColor=white)](#suporte-de-hardware)
 [![Vulkan](https://img.shields.io/badge/Graphics-Vulkan%20%2B%20RADV%20Xclipse-AC162C?style=flat-square&logo=vulkan&logoColor=white)](#principais-recursos)
@@ -25,7 +25,7 @@
 
 O **XeniaXclipse** é um fork enxuto do **Xenia Canary / Xendroid+** feito especificamente para smartphones **Samsung Exynos com GPU AMD Xclipse (RDNA)** rodando **Mesa RADV (`radv-xclipse`)**. Em vez de flags de Adreno/Turnip ou ajustes manuais infinitos, o app aplica automaticamente otimizações exatas de GPU, afinidade Big/Little de CPU, perfis por engine e correções por jogo, com UI leve em Material 3 e gerenciador de drivers integrado.
 
-> **Status `v0.2.0-xclipse` (Beta):** foco e validação real em **Exynos 1480 / Xclipse 530 (Galaxy A55 5G)**. Outros chips Xclipse já possuem perfil HAL em código, mas ainda não foram testados em aparelho real.
+> **Status `v0.3.0-xclipse` (Beta):** foco e validação real em **Exynos 1480 / Xclipse 530 (Galaxy A55 5G)**. Outros chips Xclipse já possuem perfil HAL em código, mas ainda não foram testados em aparelho real.
 
 ---
 
@@ -55,11 +55,28 @@ Mesma cena exata (**Gears of War 1 — Ato 1, saída da cela**), **720p nativo**
 
 </details>
 
+### Comparativo Mini Ninjas (`534307E4`, `[ENG-GLC]` Glacier Engine — 720p nativo)
+
+Mesma cena exata (**Casa do Hiro** + gameplay andando na **Vila Ninja Externa**), **720p nativo**, mesmo **Galaxy A55 5G** e **mesmo driver Mesa RADV TITAN (`02e4e41`)**:
+
+![Comparativo Mini Ninjas: Xendroid+ v0.5.3 vs XeniaXclipse v0.3.0](docs/assets/showcase/minininjas_h2h_comparison.png)
+
+| Emulador / Cena | FPS Médio | Frame Time | GPU (Uso @ Clock) | Temp. GPU (méd / máx) | CPU / Memória | Print Original |
+|---|---:|---:|---:|---:|---:|:---:|
+| **Xendroid+ v0.5.3** (Casa do Hiro, 20 s SF) | `28.75` (`1% low 19.63`) | `34.78 ms` (`p99 49.96`) | `100.0% @ 1300 MHz` | `73.1 / 75.0 °C` | `261.9%` (`GPU Cmds 74.1%`, `PSS 1620 MB`) | [ver](docs/assets/showcase/minininjas_xendroid_plus_house.png) |
+| **XeniaXclipse v0.3.0** (Casa do Hiro andando, OOBE) | **`29.50–29.71`** (cap 30) | **`33.85 ms`** | **`73.7% @ 817 MHz`** (`77% @ 960` parado) | **`50.5 / 53.0 °C`** | **`147.8%`** (`Big` folgado, `-181 MB` PSS) | [ver](docs/assets/showcase/minininjas_xeniaxclipse_house.png) |
+| **XeniaXclipse v0.3.0** (Vila Ninja Externa andando) | **`29.48–29.70`** (cap 30) | **`33.32 ms`** (`20.41 ms/fr` GPU) | **`80.2% @ 763 MHz`** (`648 MHz` na cena) | **`47.3 / 52.0 °C`** | `GPU Cmds 20–32%`, `CPU 0 16–27%` | [ver](docs/assets/showcase/minininjas_xeniaxclipse_village.png) |
+
+**Ganho objetivo medido no Mini Ninjas (mesmo RADV `02e4e41`, 720p nativo):**
+- **−22,6 °C a −25,8 °C na GPU** (`73,1 °C / pico 75,0 °C` no Xendroid+ → **`47,3–50,5 °C`** no XeniaXclipse, sem throttling térmico).
+- **−53% a −63% menos ciclos de GPU** (`100% @ 1300 MHz` → **`73–80% @ 648–817 MHz`**) com **`29,5–30,0 FPS`** cravados andando dentro da casa (até `4.683` draws/fr) e pela Vila Ninja externa.
+- **Zero crashes de áudio XAudio2** (`4/5 → 0/5` após `[ENG-GLC]` `apu_pump_topup=false` + `apu_adaptive_queue=false`) e **zero softlock na varanda** (`framerate_limit=30`). *(Xenolith não estava instalado no aparelho durante esta rodada `v0.3.0`.)*
+
 ---
 
 ## Suporte de Hardware
 
-| SoC / Chipset | GPU (RADV codename) | CUs (perfil HAL) | Status na `v0.2.0` | Observações |
+| SoC / Chipset | GPU (RADV codename) | CUs (perfil HAL) | Status na `v0.3.0` | Observações |
 |---|---|---:|:---:|---|
 | **Exynos 1480** (`s5e8845`) | **Xclipse 530** (`TITAN`) | 2 | **Suporte Principal (Testado)** | Validado no **Galaxy A55 5G** (Android 17, RADV v1.9.5). Alvo de todas as medições desta release. |
 | Exynos 1580 (`s5e8855`) | Xclipse 540 (`ARIEL`) | 4 | Não testado (perfil HAL pronto) | `RADV_XCLIPSE_PBB=1`, `NOPF=1` configurados automaticamente. |
@@ -102,6 +119,8 @@ O APK já embute **503 patches** e ativa automaticamente o patch oficial **Black
 
 ## Principais Recursos
 
+- **Auto-Update integrado ao GitHub (`nayrDEV/XeniaXclipse`):** verifica automaticamente novas releases (com `ETag` + cache offline), exibe banner no topo quando há versão nova, **cria backup redundante automático antes de atualizar** e baixa/instala o APK arm64 direto pelo app.
+- **Backup Redundante em 3 Camadas para Saves, Profiles & Configs (`SHA-256`):** protege automaticamente `content/` (saves + profiles Xbox 360), configs global/por jogo, patches customizados e biblioteca entre versões — com snapshots rotativos internos + **espelho externo em `/sdcard/Documents/XeniaXclipse/Backups/`** que sobrevive até à desinstalação completa do app, **oferta automática de restauração em 1 toque** em instalações limpas, e botões de **Exportar Tudo (`.zip`)** e **Importar / Restaurar (`.zip`)** com validação SHA-256, proteção contra Zip Slip e rollback pré-restauração.
 - **Driver RADV automatizado:** catálogo integrado ligado ao GitHub **`JimVulkan/radv-xclipse`**, importação de `.zip` local com validação ELF64/SHA-256, probe Vulkan em processo isolado (`:driver_probe`), limpeza automática de cache de shader na troca de driver e **BootCanary** com rollback apenas em crash real.
 - **Hierarquia automática de 4 camadas com detecção padrão de engine (`4 > 3 > 2 > 1`):** imposta formalmente por `QuirkLayerPrecedence` em qualquer ordem de carregamento (`Global RADV [10 defaults exatos]` → `Perfil da Engine` autodetectado por padrão via `.xex`/VFS/PE com códigos `[ENG-SRC]`, `[ENG-UE3]`, `[ENG-MTF]`, `[ENG-GLC]`, `[ENG-XNA]`, `[ENG-UNI]`, `[ENG-CRY]`, `[ENG-RAGE]` → `Quirks por Title ID` sobrescrevendo a engine quando há exceção → `Config do Usuário` sempre vencendo tudo).
 - **Otimizações de GPU para Xclipse (RDNA2):** resolves diretos `format_alias` bit-exato, `depth_owned_rects`, resolves `texture_only` (color/depth), **`vkCmdCopyImage` direto para resolves 1× color com swizzle R↔B (`VkComponentMapping`) e depth `kD24S8 ↔ k_24_8` preservando DCC/HTILE em RDNA2**, **VRS `2×1`/`2×2` seletivo para passes 1× 3D** (mantendo UI/HUD/cel-outlines em `1×1`), FP16 seletivo com guarda de dataflow em pixel shaders (`spirv_ps_relaxed_precision`), upload `load_to_image` direto para `BC1–BC5`, `k_8` (8bpb) e `RGBA32F` (128bpb), fast-path no `RenderTargetCache`, `shm_coalesce_stop_at_texture_watch` e `shm_hoist_unused_in_submission` (`-64,6%` quebras de pass no NFS MW).
@@ -114,11 +133,12 @@ O APK já embute **503 patches** e ativa automaticamente o patch oficial **Black
 
 ## Instalação
 
-1. Baixe o APK em [**Releases → `v0.2.0-xclipse`**](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.2.0-xclipse) (`XeniaXclipse-v0.2.0-arm64.apk`).
+1. Baixe o APK em [**Releases → `v0.3.0-xclipse`**](https://github.com/nayrDEV/XeniaXclipse/releases/tag/v0.3.0-xclipse) (`XeniaXclipse-v0.3.0-arm64.apk`).
 2. Instale no aparelho (**Android 10+**, `arm64-v8a`) e conceda acesso ao armazenamento quando solicitado.
-3. Na aba **Drivers**, baixe uma build Android do `JimVulkan/radv-xclipse` ou importe um `.zip` local.
-4. Na aba **Jogos**, aponte para a pasta com seus backups legais de Xbox 360 (`.iso`, `.xex`, `.zar` ou `GOD`).
-5. Deixe o preset em **Padrão Xclipse (Balanceado)** — quirks por engine/jogo e patches verificados são aplicados automaticamente.
+3. Se você já usou o app antes, seus saves/profiles/configs são preservados automaticamente (inclusive após desinstalação via `/sdcard/Documents/XeniaXclipse/Backups/`).
+4. Na aba **Drivers**, baixe uma build Android do `JimVulkan/radv-xclipse` ou importe um `.zip` local.
+5. Na aba **Jogos**, aponte para a pasta com seus backups legais de Xbox 360 (`.iso`, `.xex`, `.zar` ou `GOD`).
+6. Deixe o preset em **Padrão Xclipse (Balanceado)** — quirks por engine/jogo e patches verificados são aplicados automaticamente.
 
 > **Aviso legal:** o XeniaXclipse **não inclui** jogos, BIOS, firmware ou chaves do Xbox 360. Use apenas backups obtidos legalmente.
 
@@ -140,13 +160,13 @@ O APK gerado sai em `app/build/outputs/apk/release/app-release.apk`.
 
 ---
 
-## Limitações Conhecidas (`v0.2.0`)
+## Limitações Conhecidas (`v0.3.0`)
 
 - **Apenas Exynos 1480 / Xclipse 530 foi testado em hardware real.** Os demais perfis Xclipse existem no HAL (`xclipse_profile.h`), mas não estão validados.
 - **The Sims 3 (vizinhança zoom-out)** ainda fica em ~`18.6 FPS` por gargalo de CPU guest (GPU sobra em `75% @ 648 MHz`).
 - **Térmica do A55:** sessões longas acima de `70 °C` fazem o governador reduzir o clock da GPU/CPU. Use o preset **Econômico (Bateria / 30 FPS)** para sessões prolongadas.
 - **`render_scale_075x` (960×540)** é opcional/experimental (mais rápido e frio, porém mais serrilhado).
-- **Build assinada com chave de debug** nesta beta `v0.2.0`.
+- **Build assinada com chave de debug** nesta beta `v0.3.0`.
 
 ## Documentação Técnica
 
