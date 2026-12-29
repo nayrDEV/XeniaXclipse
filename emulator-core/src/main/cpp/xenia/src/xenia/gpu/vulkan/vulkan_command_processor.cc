@@ -116,6 +116,7 @@ DECLARE_bool(vulkan_direct_host_resolve_texture_only);
 DECLARE_bool(vulkan_direct_host_resolve_color_texture_only);
 DECLARE_bool(vulkan_direct_host_resolve_copy_image);
 DECLARE_bool(vulkan_direct_host_resolve_dcc_textures);
+DECLARE_bool(vulkan_direct_host_resolve_depth_copy_image);
 DECLARE_bool(vulkan_direct_host_resolve_prepromote);
 DECLARE_bool(vulkan_direct_host_resolve_format_alias);
 DECLARE_bool(vulkan_direct_host_resolve_owned_rects);
@@ -826,6 +827,9 @@ void PollDebugPropertyOverrides(CommandProcessor& command_processor) {
   PollDebugPropertyOverride("debug.xendroid.resolve_dcc_textures",
                             "vulkan_direct_host_resolve_dcc_textures",
                             cvars::vulkan_direct_host_resolve_dcc_textures);
+  PollDebugPropertyOverride("debug.xendroid.resolve_depth_copy_image",
+                            "vulkan_direct_host_resolve_depth_copy_image",
+                            cvars::vulkan_direct_host_resolve_depth_copy_image);
   PollDebugPropertyOverride("debug.xendroid.resolve_prepromote",
                             "vulkan_direct_host_resolve_prepromote",
                             cvars::vulkan_direct_host_resolve_prepromote);

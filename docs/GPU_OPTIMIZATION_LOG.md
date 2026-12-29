@@ -464,3 +464,48 @@ No primeiro benchmark live na vizinhança zoom-out com `feeb4792e`, o `texcopy k
   `spirv_vs_relaxed_math=1`, `spirv_texture_implicit_lod=true`, `spirv_ps_relaxed_math=0`, `vulkan_direct_host_resolve_texture_only=true`, `vulkan_direct_host_resolve_color_texture_only=true`, `vulkan_direct_host_resolve_copy_image=true`, `vulkan_direct_host_resolve_dcc_textures=true` (últimos 4 condicionados a `IsMesaRadvDriver`).
 - **Layer 3 — `0x43430833` (Resident Evil: Revelations):** `vulkan_shading_rate=1`, `vulkan_shading_rate_1x_3d=true` (`IsMesaRadvDriver`).
 - **Rejeitados:** `spirv_ps_relaxed_math=9` (`+0,36 ms/fr` regressão em `1280×720`), `spirv_ps_relaxed_precision=2` (neutro — RE Revelations é limitado por banda/fillrate, não ALU), `readback_resolve="none"` (mantido `"uma"` para segurança dos ~111 KB/fr de readbacks CPU).
+
+
+---
+
+## 2026-12-28 — Borderlands GOTY (`545407E7`, `[ENG-UE3]`) — Fyrestone 720p (Galaxy A55 / Xclipse 530 RADV `02e4e41`)
+
+### 1. Diagnóstico Inicial & Causa-Raiz
+- **Baseline (Modo Log ON, Fyrestone gameplay):** ~`20–24 FPS`, `GPU 89–98% @ 1300 MHz (71–74 °C)`, `draws=5.612/fr`, `submissions=19,9/fr`, `rp_begins=82`, `431 BeginQuery`, `104 CopyQueryPoolResults`, `31` UMA readbacks 0 KB, freeze intermitente em `XThread0013/14 (F8000090)` sob `guest_scheduler=true` (`5/5` freezes vs `0` freezes em soaks de 60 s / 99 s com `guest_scheduler=false`).
+- **Arm 12 (`arm12_diag_xray`, 60 s, `+1.735 frames`, 0 freeze):** provou que a GPU já opera em **`~25–27 ms/fr` fora do Modo Log (`62–81% @ 59–62 °C`)**, mas `XThread8FE0EE40` (`RenderingThread`, CPU 3) queimava **99% de um Cortex-A78** até no Menu 3D (`GPU Commands = 22%`) porque `a64_park_spin_backoff=false` desativava `SpinBackoffParkThunk` nos polls estacionados pelo `MemoryPollParkPass` (`82C25D1C` e `82F2A544`), derrubando `c4-7` de `2750 → 2208 MHz` (`27,1 FPS @ 2750–2496 MHz → 24,1 FPS @ 2208 MHz`).
+
+### 2. Otimizações & Correções Implementadas (C++ + Hierarquia 4 Camadas)
+1. **Big-Core Pinning sob `guest_scheduler=false` (`xthread.cc`):** fixa threads guest de CPUs `0..3` nos big cores `c4-7` (Cortex-A78) usando `active_cpu()`. Validado no Arm 6: `c4-7` travado em `2750 MHz`, `+2,35 FPS` (`24,15 → 26,50 FPS` com Modo Log ON), `GPU Commands draw` `19,2 → 16,6 ms/fr (-2,6 ms)`.
+2. **Loop-Invariance no `MemoryPollParkPass` (`memory_poll_park_logic.h`, `memory_poll_park_pass.cc`, `tools/test_memory_poll_park.sh`):** rastreia `STORE_CONTEXT`/`LOAD_CONTEXT` dentro do bloco do loop e rejeita loads cujo endereço deriva de registrador mutado no próprio loop. Eliminou stall de 140 s no boot mantendo apenas os 2 polls reais de endereço fixo (`82C25D1C` em `82C25CC0` e `82F2A544` em `82F2A498`); boot voltou a `23–26 s`.
+3. **Hardware `vkCmdCopyImage` + HTILE para Depth Resolves 1× `kD24S8 ↔ k_24_8` (`vulkan_direct_host_resolve_depth_copy_image`):**
+   - `in_pass_resolve_logic.h` (`DoDepthResolveAndTextureFormatsMatch`, `CanUseDirectResolveDepthCopyImage`), `vulkan_texture_cache.{h,cc}`, `vulkan_render_target_cache.cc`, `vulkan_command_processor.cc`, `tools/test_resolve_copy_and_vrs.sh`.
+   - Checagem de features de `VK_FORMAT_D32_SFLOAT_S8_UINT` ajustada para `SAMPLED_IMAGE | TRANSFER_DST (0x8001)` (RADV Xclipse reporta `0x1C601`, sem `FILTER_LINEAR_BIT`) + amostragem point forçada em `GetSamplerParameters` para `k_24_8`.
+   - Restrição estrita a `kD24S8 ↔ k_24_8` (Arm 9 mostrou que copiar `kD24FS8` cru removia a neblina distante atrás de `WELCOME` porque `resolve_host_depth.xesli:397` multiplica `kD24FS8` por `2.0f`; Arm 10/11/12 confirmaram 100% pixel-perfect com neblina + sombras intactas).
+   - Ganho medido em hardware: `1440×480 kD24S8` **`2,79 → 1,84 ms/fr (-34%)`**, `passes` `19,28 → 18,19 ms/fr`, GPU caiu de **`89% @ 71–74 °C` → `62,8–81,5% @ 59–62 °C` (`-10 °C`!)**.
+4. **Hardware `vkCmdBlitImage` para 7e3 `B10G11R11 → RGBA16F` (`CanUseDirectResolveBlit7e3ToRgba16F`):** implementado com swizzle R↔B em hardware e guarda `!copy_dest_exp_bias` (Borderlands usa `exp_bias = -3` no HDR 720p, portanto preservado corretamente no compute resolve).
+5. **`SpinBackoffParkState` (`spin_backoff_park_logic.h`, `a64_seq_memory.cc`, `tools/test_spin_backoff_park.sh`):**
+   - Corrige o bug de `kGapNs = 200 µs` que causava `NanoSleep` falso entre draws UE3 sob `guest_scheduler=false`: passa `site_id` (`func_addr`) em `x1`, mede gap pós-retorno (`<= 20 µs` via `RecordWake()`), mantém spin barato (`< 5 µs`) por 23 iterações e escalona `30 µs → 100 µs` em esperas contínuas reais.
+   - Permite reativar `a64_park_spin_backoff=true` em Borderlands (removendo o override `false` da Layer 3).
+6. **Watchdog de Stall no Modo Log (`command_processor.{h,cc}`, `pm4_command_processor_implement.h`):** `DumpGpuStallDiagnostics` registra estado do ring (`rptr`/`wptr`/`wb_val`/`held_signals`) e `lr`/`sp`/`ctr`/`r3`/`r4` + 24 palavras PPC das threads guest em qualquer `Stall` ou `WAIT_REG_MEM` `>= 5 s` (somente com `log_gpu_frame_time_breakdown=true`).
+7. **Hierarquia Formal 4 Camadas (`game_quirks.cc`):**
+   - **Layer 2 (`[ENG-UE3]` `kUnrealEngine3Quirks`):** consolidado com `alu_round_toward_zero=false`, `spirv_vs_relaxed_math=1`, `spirv_texture_implicit_lod=true`, `shm_unwatch_decay_frames=8`, `spirv_ps_relaxed_precision=2`, `vulkan_shading_rate=1`, `vulkan_direct_host_resolve_copy_image=true`, **`vulkan_direct_host_resolve_depth_copy_image=true`** e `vulkan_direct_host_resolve_dcc_textures=true` (últimos 5 sob `IsMesaRadvDriver`).
+   - **Layer 3 (`0x545407E7` Borderlands):** deduplicado; mantém apenas os overrides específicos do título (`guest_scheduler=false`, `occlusion_query="fake"`, `readback_resolve="none"`, `submit_on_primary_buffer_end=false`, `vulkan_drained_submission_draws=0`, `resolve_check_number_format=false`, `spirv_ps_relaxed_math=9`, `render_target_7e3_as_r11g11b10=true`, `vulkan_shading_rate_1x_3d=true`, `vulkan_direct_host_resolve_texture_only=true`, `vulkan_direct_host_resolve_color_texture_only=true`).
+
+### 3. Tabela de Custo GPU — Borderlands Fyrestone (Arm 12, Modo Log ON = `297 WriteTimestamp/fr`, 720p RADV) + Dificuldade (0–10)
+
+| Componente GPU | Baseline (Arm 0/6) | Arm 12 (`kD24S8` HTILE, Modo Log ON) | Dificuldade (0–10) | Status / Nota |
+|---|---:|---:|---:|---|
+| Passes `1280×720` (23–25p, ~3.900–4.060d) | ~14,50 ms | **13,83–13,91 ms** (~11,5–12,5 ms s/ breakdown) | **5** | VRS `2×1` 1× 3D + FP16 selective + `relaxed_math=9` |
+| Resolve color `1280×720 7e3_AS_16` (2×, `exp_bias=-3`) | 2,05 ms | **1,97–2,02 ms** | **7** | `exp_bias=-3` exige escala HDR no compute resolve |
+| Resolve depth `1440×480 kD24S8` (6×, sombras) | 2,79 ms | **1,84–1,91 ms (`-32%` a `-34%`)** | **4** | **Otimizado** (`vkCmdCopyImage` + HTILE `[ENG-UE3]`) |
+| Resolve depth `1280×720 kD24FS8` (3×, cena) | 1,92 ms | **1,88–1,91 ms** | **8** | `kD24FS8` usa escala `2.0f` no shader (não copiável cru) |
+| Passes `1440×480` (6p, 645–671d, shadow maps) | 1,75 ms | **1,55–1,56 ms** | **5** | HTILE preservado |
+| Passes `640×368` (9p, 18d + xfer 0,43 ms) | 1,92 ms | **1,87–1,91 ms** | **6** | Pós-FX bloom/DOF + `resolve_check_number_format=false` |
+| Passes `400×192` (3p, 5d + xfer 0,10 ms) | 1,55 ms | **1,55–1,56 ms** | **6** | Pós-FX bloom/adapt |
+| Resolve depth `800×800 kD24S8` (3×, sombra) | 1,35 ms | **1,18–1,19 ms** | **4** | **Otimizado** (`vkCmdCopyImage` + HTILE `[ENG-UE3]`) |
+| Resolve color `1280×720 k_2_10_10_10_FLOAT` (1×) | 1,05 ms | **0,99–1,02 ms** | **7** | Lido como `k_2_10_10_10` UNORM (`15CC0000`, `texload 0,49 ms`) |
+| Resolve color `1280×720 k_8_8_8_8` (3×) | 1,25 ms | **0,91–0,93 ms** | **3** | **Otimizado** (`vkCmdCopyImage` + DCC `[ENG-UE3]`) |
+| Resolve color `640×360 k_16_16_FLOAT` (5×) | 0,88 ms | **0,73–0,76 ms** | **3** | **Otimizado** (`resolve_check_number_format=false` + DCC) |
+| Passes `800×800` (1p, 307d) + `320×256` (20p) | 1,05 ms | **1,03 ms** | **5** | Sombras + luzes pequenas |
+| `texload k_2_10_10_10` (`15CC0000` serve-miss) | 0,51 ms | **0,49–0,51 ms** | **7** | Alias `2_10_10_10_FLOAT → UNORM` |
+| **Total GPU (com Modo Log `297 WriteTimestamp`)** | **~33,5+ ms (`89% @ 74 °C`)** | **~31,4 ms (~27 ms s/ Modo Log, `62–81% @ 60 °C`)** | — | **Folga p/ 30 FPS na GPU; falta validar `SpinBackoffParkState` + soak limpo 90 s no A55** |

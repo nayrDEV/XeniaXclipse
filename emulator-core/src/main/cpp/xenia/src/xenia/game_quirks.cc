@@ -369,20 +369,16 @@ static const Quirk kQuirks[] = {
      "the Direct3D GPU wait parks instead of spinning"},
     {0x454107D9, "spin_park_mode", int64_t(1),
      "the Direct3D GPU wait parks instead of spinning"},
-    // Gears of War 1 (Unreal Engine 3): measured on Samsung Exynos 1480 /
-    // Xclipse 530 (RADV v1.9.5, 2026-12-12) — eliminates 107 HW occlusion
-    // queries, 20 unused UMA readbacks, and halves 7e3 HDR and 2x MSAA
-    // bandwidth on RADV/Xclipse (exact RADV defaults live in
-    // kHostExactDefaults below). Never enable vulkan_resolve_compute_64x1,
-    // vulkan_in_pass_resolve, merge_tiling_bands, or wave32 on Xclipse 530.
-    {0x4D5307D5, "alu_round_toward_zero", false,
-     "vertex math with the host's rounding"},
-    {0x4D5307D5, "spirv_vs_relaxed_math", int64_t(1),
-     "no SM3 zero-multiply emulation in vertex shaders"},
+    // Gears of War 1 (4D5307D5, Unreal Engine 3):
+    // Core UE3 defaults live in Layer 2 kUnrealEngine3Quirks [ENG-UE3] below.
+    // Layer 3 keeps title-verified aggressive UE3 overrides on Exynos 1480 /
+    // Xclipse 530 RADV (2026-12-12): 107 HW occlusion queries, 20 unused UMA
+    // readbacks, 7e3->R11G11B10, 2x MSAA single-sample storage, texture-only
+    // resolves, relaxed PS math=9, and D3D9 GPU wait spin-park. Never enable
+    // vulkan_resolve_compute_64x1, vulkan_in_pass_resolve, merge_tiling_bands,
+    // or wave32 on Xclipse 530.
     {0x4D5307D5, "spirv_ps_relaxed_math", int64_t(9),
      "relaxed math + FMA in pixel shaders"},
-    {0x4D5307D5, "spirv_texture_implicit_lod", true,
-     "2D texture fetches with the host's LOD"},
     {0x4D5307D5, "occlusion_query", "fake",
      "skip 107 HW occlusion queries + CopyQueryPoolResults per frame"},
     {0x4D5307D5, "readback_resolve", "none",
@@ -400,14 +396,6 @@ static const Quirk kQuirks[] = {
     {0x4D5307D5, "vulkan_direct_host_resolve_color_texture_only", true,
      "color resolves stay in promoted textures without guest RAM copy "
      "(readback_resolve is none; A/B -1.43 ms/fr resolve, identical)",
-     IsMesaRadvDriver},
-    {0x4D5307D5, "spirv_ps_relaxed_precision", int64_t(2),
-     "selective FP16 RelaxedPrecision for pure color/lighting PS math "
-     "(dataflow-guarded FP32 UVs/vPos/depth/comparisons; 1280x512 -5.2%, "
-     "GPU busy 100% -> 94.5% @ 1300 MHz, identical)",
-     IsMesaRadvDriver},
-    {0x4D5307D5, "vulkan_shading_rate", int64_t(1),
-     "2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
      IsMesaRadvDriver},
     // Direct3D GPU wait step (8222F460, first 16 PPC instructions signed by
     // XXH3): collapsed to OPCODE_SPIN_BACKOFF by DelayCountdownCollapsePass
@@ -862,6 +850,50 @@ static const Quirk kQuirks[] = {
     {0x43430833, "vulkan_shading_rate_1x_3d", true,
      "allow 2x1 VRS on 1x 3D depth-tested draws (UI/2D/post-FX stay 1x1)",
      IsMesaRadvDriver},
+    // Borderlands / GOTY (545407E7, Unreal Engine 3):
+    // Core UE3 defaults live in Layer 2 kUnrealEngine3Quirks [ENG-UE3] below
+    // (including hardware vkCmdCopyImage + HTILE for 1x kD24S8 depth resolves).
+    // Layer 3 keeps title-specific compatibility & verified overrides measured
+    // on Galaxy A55 / Exynos 1480 / Xclipse 530 RADV (Fyrestone A/B Arms 0..12):
+    // - guest_scheduler=false eliminates the cooperative-fiber D3D9 deadlock
+    //   (5/5 freezes with guest_scheduler=true vs 0 freezes in 60s/99s soaks);
+    //   Big-Core XThread pinning + SpinBackoffParkState (site_id + 20us gap +
+    //   30us->100us escalation) keep active threads fast while parking waits.
+    // - occlusion_query=fake + readback_resolve=none + submit_on_primary_buffer
+    //   _end=false eliminate 431 BeginQuery, 104 CopyQueryPoolResults, 31
+    //   unused 0-KB UMA readbacks, and 18 splits/fr (submissions 19.9 -> 4.0,
+    //   rp_begins 82 -> 71).
+    // - resolve_check_number_format=false unlocks DCC copy-only promotion +
+    //   vkCmdCopyImage on UE3 640x360 k_16_16_FLOAT resolves (640x368 pass
+    //   1.48 -> 1.27 ms/fr, -14%).
+    // - 7e3->R11G11B10 + relaxed_math=9 + 2x1 VRS on 1x 3D passes keep
+    //   cel-shading outlines, neon HDR glow, and HUD razor-sharp.
+    {0x545407E7, "guest_scheduler", false,
+     "eliminates cooperative-fiber D3D9 worker deadlock (F8000090, lr=82C143B8)"},
+    {0x545407E7, "occlusion_query", "fake",
+     "skip 431 HW BeginQuery + 104 CopyQueryPoolResults per frame"},
+    {0x545407E7, "readback_resolve", "none",
+     "skip 31 unused 0-KB UMA resolve readbacks per frame"},
+    {0x545407E7, "submit_on_primary_buffer_end", false,
+     "eliminates 18 mid-frame submission splits/fr (submissions 19.9 -> 4.0)"},
+    {0x545407E7, "vulkan_drained_submission_draws", int64_t(0),
+     "avoid extra mid-frame submission drains"},
+    {0x545407E7, "resolve_check_number_format", false,
+     "unlock vkCmdCopyImage + DCC on UE3 640x360 k_16_16_FLOAT resolves"},
+    {0x545407E7, "spirv_ps_relaxed_math", int64_t(9),
+     "relaxed math + FMA in UE3 pixel shaders"},
+    {0x545407E7, "render_target_7e3_as_r11g11b10", true,
+     "32 bpp B10G11R11 for 7e3 HDR scene color on Xclipse",
+     IsMesaRadvDriver},
+    {0x545407E7, "vulkan_shading_rate_1x_3d", true,
+     "allow 2x1 VRS on 1x 3D depth-tested draws (UI/2D/cel-outlines stay 1x1)",
+     IsMesaRadvDriver},
+    {0x545407E7, "vulkan_direct_host_resolve_texture_only", true,
+     "depth resolves stay in promoted textures on Xclipse",
+     IsMesaRadvDriver},
+    {0x545407E7, "vulkan_direct_host_resolve_color_texture_only", true,
+     "color resolves stay in promoted textures on Xclipse",
+     IsMesaRadvDriver},
 };
 
 // Layer 2 — Reusable per-engine quirk profiles.
@@ -918,10 +950,19 @@ static const EngineQuirkEntry kSourceEngineQuirks[] = {
      "Source Engine decals/transparencies require real alpha-to-coverage"},
 };
 
-// Unreal Engine 3 [ENG-UE3] conservative shader defaults:
-// Only universally safe vertex/fetch optimizations (exact for finite operands);
-// aggressive per-title cuts (7e3, readback_resolve=none, VRS, MSAA1x) belong
-// exclusively in Layer 3 (kQuirks) after hardware visual verification.
+// Unreal Engine 3 [ENG-UE3] universal profile:
+// Shared engine-wide defaults verified across Gears of War 1 and Borderlands
+// (plus auto-applied to all UE3 titles detected via .rdata:UnrealEngine3 /
+// CookedXenon). Title-specific compatibility & aggressive overrides (7e3,
+// readback_resolve=none, MSAA single-sample storage, guest_scheduler,
+// submit_on_primary_buffer_end, 1x VRS, spin_park) belong in Layer 3 (kQuirks).
+static constexpr uint32_t kUnrealEngine3Titles[] = {
+    0x4D5307D5,  // Gears of War 1
+    0x545407E7,  // Borderlands / GOTY
+    0x4D530A26,  // Gears of War: Judgment
+    0x534307F6,  // Batman: Arkham Asylum
+};
+
 static const EngineQuirkEntry kUnrealEngine3Quirks[] = {
     {"alu_round_toward_zero", false,
      "UE3 vertex math with host rounding (engine-safe default)"},
@@ -929,6 +970,26 @@ static const EngineQuirkEntry kUnrealEngine3Quirks[] = {
      "UE3 skips SM3 zero-multiply emulation in vertex shaders (finite-exact)"},
     {"spirv_texture_implicit_lod", true,
      "UE3 2D texture fetches with host implicit LOD"},
+    {"shm_unwatch_decay_frames", int64_t(8),
+     "UE3 stabilizes dynamic vertex/index buffer unwatch windows across frames"},
+    {"spirv_ps_relaxed_precision", int64_t(2),
+     "UE3 selective dataflow-guarded FP16 RelaxedPrecision for PS color/lighting "
+     "on Xclipse",
+     IsMesaRadvDriver},
+    {"vulkan_shading_rate", int64_t(1),
+     "UE3 2x1 hardware VRS on multisampled 3D scene passes on Xclipse (1x "
+     "passes stay 1x1 unless title opts into vulkan_shading_rate_1x_3d)",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_copy_image", true,
+     "UE3 1x color resolves copy via hardware vkCmdCopyImage on Xclipse",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_depth_copy_image", true,
+     "UE3 1x kD24S8->k_24_8 depth resolves copy via hardware vkCmdCopyImage "
+     "(preserves HTILE on Xclipse; kD24FS8 stays on compute resolve)",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_dcc_textures", true,
+     "UE3 >=512px copy-image resolve targets preserve RDNA2 hardware DCC",
+     IsMesaRadvDriver},
 };
 
 // Capcom MT Framework [ENG-MTF]:
@@ -1015,7 +1076,8 @@ static const EngineQuirkEntry kRageEngineQuirks[] = {
 static const EngineProfile kEngineProfiles[] = {
     {GameEngine::kSource, kSourceEngineTitles, std::size(kSourceEngineTitles),
      kSourceEngineQuirks, std::size(kSourceEngineQuirks)},
-    {GameEngine::kUnrealEngine3, nullptr, 0, kUnrealEngine3Quirks,
+    {GameEngine::kUnrealEngine3, kUnrealEngine3Titles,
+     std::size(kUnrealEngine3Titles), kUnrealEngine3Quirks,
      std::size(kUnrealEngine3Quirks)},
     {GameEngine::kMtFramework, kMtFrameworkTitles,
      std::size(kMtFrameworkTitles), kMtFrameworkEngineQuirks,

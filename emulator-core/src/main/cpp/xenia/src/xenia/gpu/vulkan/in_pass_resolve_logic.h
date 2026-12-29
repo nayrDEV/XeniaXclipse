@@ -794,6 +794,65 @@ constexpr bool CanUseDirectResolveCopyImage(
          !copy_dest_array;
 }
 
+// Exact depth format pairing for direct hardware vkCmdCopyImage depth
+// resolves: kD24S8 <-> k_24_8 ONLY. kD24FS8 (float24) is stored scaled by
+// 0.5x in host D32_SFLOAT and multiplied by 2.0f during compute resolve, so a
+// raw hardware depth copy would halve all sampled depths (breaking fog/SSAO).
+// Never allows kD24FS8, cross-format aliasing, or raw k_8_8_8_8 aliasing.
+constexpr bool DoDepthResolveAndTextureFormatsMatch(
+    uint32_t edram_depth_format, uint32_t dest_texture_format,
+    uint32_t k_edram_d24s8, uint32_t k_edram_d24fs8, uint32_t k_tex_24_8,
+    uint32_t k_tex_24_8_float) {
+  (void)k_edram_d24fs8;
+  (void)k_tex_24_8_float;
+  return edram_depth_format == k_edram_d24s8 &&
+         dest_texture_format == k_tex_24_8;
+}
+
+// Direct 1x (or single-sample-storage) texture-only depth resolve via
+// vkCmdCopyImage (VK_IMAGE_ASPECT_DEPTH_BIT -> VK_IMAGE_ASPECT_DEPTH_BIT)
+// into a depth-format promoted texture (e.g. D32_SFLOAT_S8_UINT), preserving
+// hardware HTILE compression and eliminating the float->24b->float compute
+// round-trip on RDNA2/Xclipse. Note: copy_dest_swap is ignored by Xbox 360
+// depth resolves (single-channel depth, never read by resolve_host_depth).
+constexpr bool CanUseDirectResolveDepthCopyImage(
+    bool depth_copy_image_enabled, bool depth_texture_only,
+    bool resolve_is_depth, bool draw_resolution_scaled,
+    bool host_render_scale_downscale, bool has_dest_texture,
+    bool dest_is_depth_copy_only, uint32_t source_count, bool source_is_2x2,
+    bool source_is_1x_or_single_sample_storage, bool copy_dest_array,
+    bool fill_half_pixel_offset, bool format_matches) {
+  return depth_copy_image_enabled && depth_texture_only && resolve_is_depth &&
+         !draw_resolution_scaled && !host_render_scale_downscale &&
+         has_dest_texture && dest_is_depth_copy_only && source_count == 1u &&
+         !source_is_2x2 && source_is_1x_or_single_sample_storage &&
+         !copy_dest_array && !fill_half_pixel_offset && format_matches;
+}
+
+// Direct 1x (or single-sample-storage) 1:1 hardware vkCmdBlitImage for 7e3
+// HDR render targets backed by B10G11R11_UFLOAT_PACK32 resolving into
+// k_16_16_16_16_FLOAT (R16G16B16A16_SFLOAT). B10G11R11 is unsigned float
+// [0, +inf), so 1:1 nearest blit produces exact (R, G, B, 1.0) while
+// preserving hardware DCC on both images without a compute dispatch.
+// When copy_dest_swap=1, R<->B swap is delegated to hardware VkImageView
+// VkComponentMapping swizzling just like CanUseDirectResolveCopyImage.
+constexpr bool CanUseDirectResolveBlit7e3ToRgba16F(
+    bool copy_image_enabled, bool color_texture_only, bool resolve_is_depth,
+    bool draw_resolution_scaled, bool host_render_scale_downscale,
+    bool has_dest_texture, uint32_t source_count, bool source_is_2x2,
+    bool source_is_1x_or_single_sample_storage,
+    bool source_has_conversion_or_scale_flags, bool copy_dest_swap,
+    bool copy_dest_exp_bias, bool copy_dest_array, bool src_is_b10g11r11,
+    bool dest_is_rgba16f_texture, bool allow_rb_swap_via_view = false) {
+  return copy_image_enabled && color_texture_only && !resolve_is_depth &&
+         !draw_resolution_scaled && !host_render_scale_downscale &&
+         has_dest_texture && source_count == 1u && !source_is_2x2 &&
+         source_is_1x_or_single_sample_storage &&
+         !source_has_conversion_or_scale_flags &&
+         (!copy_dest_swap || allow_rb_swap_via_view) && !copy_dest_exp_bias &&
+         !copy_dest_array && src_is_b10g11r11 && dest_is_rgba16f_texture;
+}
+
 }  // namespace resolve_opts
 }  // namespace vulkan
 }  // namespace gpu

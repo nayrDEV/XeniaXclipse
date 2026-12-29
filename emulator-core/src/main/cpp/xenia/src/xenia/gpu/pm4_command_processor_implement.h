@@ -1299,6 +1299,8 @@ bool COMMAND_PROCESSOR::ExecutePacketType3_WAIT_REG_MEM(
   uint32_t probe_begin_value = 0;
   uint32_t probe_begin_counter = 0;
   bool probe_pulled = false;
+  bool wrm_stall_diag_dumped = false;
+  uint32_t wrm_spin_count = 0;
 
   do {
     value = value_ref;
@@ -1402,6 +1404,15 @@ bool COMMAND_PROCESSOR::ExecutePacketType3_WAIT_REG_MEM(
           // Short-circuited exit.
           return false;
         }
+      }
+      if (!wrm_stall_diag_dumped && unmet_begin_ns &&
+          cvars::log_gpu_frame_time_breakdown &&
+          (wait >= 0x100 || (++wrm_spin_count & 0xFFFFu) == 0u) &&
+          (COMMAND_PROCESSOR::FrameStatsNow() - unmet_begin_ns) >=
+              UINT64_C(5000000000)) {
+        wrm_stall_diag_dumped = true;
+        COMMAND_PROCESSOR::DumpGpuStallDiagnostics("WaitRegMem", poll_reg_addr,
+                                                   value, ref);
       }
     }
   } while (!matched);

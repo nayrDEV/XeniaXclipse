@@ -36,6 +36,8 @@
 #include "xenia/kernel/xboxkrnl/xboxkrnl_threading.h"
 #include "xenia/kernel/xfile.h"
 #include "xenia/kernel/xiocompletion.h"
+#include "xclipse_cpu_affinity.h"
+#include "xclipse_profile.h"
 
 DEFINE_bool(ignore_thread_priorities, true,
             "Ignores game-specified thread priorities.", "Kernel");
@@ -562,6 +564,14 @@ X_STATUS XThread::Create() {
           kernel_state()->guest_scheduler()) {
         kernel_state()->guest_scheduler()->cpu_tid_registry().RegisterTid(
             static_cast<int32_t>(xe::threading::current_thread_system_id()));
+      }
+      // Mirror GuestScheduler's big-core pinning when running guest threads
+      // as host OS threads (guest_scheduler = false), so hot game/render
+      // threads are not stranded on in-order little cores on Exynos/Xclipse.
+      if (guest_thread_ && xclipse_hal::IsXclipseHost() &&
+          xclipse_hal::ShouldPinGuestCpuToBigCores(
+              active_cpu(), xclipse_hal::GetCpuClusterLayout())) {
+        xclipse_hal::PinCurrentThreadToBigCores();
       }
 
 #if XE_PLATFORM_LINUX || XE_PLATFORM_ANDROID || XE_PLATFORM_MAC

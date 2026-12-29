@@ -521,6 +521,11 @@ class CommandProcessor {
   // gpu_performance_hint (Android ADPF): the command thread's work per guest
   // frame - the frame interval minus its waits - reported at each swap.
   void FrameHintEndFrame();
+  // Diagnostic dump for Modo Log (only active when
+  // log_gpu_frame_time_breakdown is enabled): reports GPU ring/wait state and
+  // guest thread lr/safepoint PCs + surrounding PPC words on >=5s stalls.
+  void DumpGpuStallDiagnostics(const char* reason, uint32_t detail0 = 0,
+                               uint32_t detail1 = 0, uint32_t detail2 = 0);
   uint64_t frame_hint_wait_ns_ = 0;
   uint64_t frame_hint_last_swap_ns_ = 0;
   uint64_t frame_hint_interval_sum_ns_ = 0;

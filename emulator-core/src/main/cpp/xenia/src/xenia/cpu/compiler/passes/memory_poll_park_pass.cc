@@ -10,9 +10,11 @@
 #include "xenia/cpu/compiler/passes/memory_poll_park_pass.h"
 
 #include <unordered_set>
+#include <vector>
 
 #include "xenia/base/cvar.h"
 #include "xenia/base/logging.h"
+#include "xenia/cpu/compiler/passes/memory_poll_park_logic.h"
 #include "xenia/cpu/hir/hir_builder.h"
 
 DEFINE_bool(
@@ -142,13 +144,51 @@ bool MemoryPollParkPass::TryInstrumentLoop(HIRBuilder* builder, Block* block) {
     return reject("self edge exists but no self-targeting branch", nullptr);
   }
 
+  // Pre-scan guest context byte ranges written in the loop body. Any
+  // LOAD_CONTEXT reading an offset written by STORE_CONTEXT in the same
+  // self-loop carries loop-mutated state (e.g. pointer increments in strlen /
+  // memchr or node = node->next list walks). If a polled LOAD's address
+  // depends on such loop-carried state, the loop is scanning memory rather
+  // than polling a fixed location and must not be parked.
+  auto context_type_bytes = [](TypeName type) -> uint64_t {
+    switch (type) {
+      case INT8_TYPE:
+        return 1;
+      case INT16_TYPE:
+        return 2;
+      case INT32_TYPE:
+      case FLOAT32_TYPE:
+        return 4;
+      case INT64_TYPE:
+      case FLOAT64_TYPE:
+        return 8;
+      case VEC128_TYPE:
+        return 16;
+      default:
+        return 8;
+    }
+  };
+  std::vector<memory_poll_logic::ContextByteRange> stored_context_ranges;
+  for (Instr* instr = block->instr_head; instr != loop_branch;
+       instr = instr->next) {
+    if (instr->IsFake() || instr->opcode != &OPCODE_STORE_CONTEXT_info) {
+      continue;
+    }
+    const uint64_t start = instr->src1.offset;
+    const uint64_t size =
+        instr->src2.value ? context_type_bytes(instr->src2.value->type) : 8;
+    stored_context_ranges.push_back({start, start + size});
+  }
+
   // Body scan up to the loop-back branch. Default-deny: anything outside the
   // allowlist keeps the loop untouched. Stores to guest MEMORY, calls,
   // atomics and clock reads disqualify; context traffic is this thread's own
-  // architectural state and merely repeats, so it is safe to slow down.
+  // architectural state and merely repeats, so it is safe to slow down as long
+  // as no polled load's address varies across iterations.
   bool saw_load = false;
   size_t delay_count = 0;
   std::unordered_set<const Value*> load_tainted;
+  std::unordered_set<const Value*> loop_carried_mutated;
   for (Instr* instr = block->instr_head; instr != loop_branch;
        instr = instr->next) {
     if (instr->IsFake()) {
@@ -161,17 +201,34 @@ bool MemoryPollParkPass::TryInstrumentLoop(HIRBuilder* builder, Block* block) {
     }
     if (op == &OPCODE_CHECK_PREEMPT_info ||
         op == &OPCODE_MEMORY_BARRIER_info ||
-        op == &OPCODE_LOAD_CONTEXT_info ||
         op == &OPCODE_STORE_CONTEXT_info) {
       continue;
     }
+    if (op == &OPCODE_LOAD_CONTEXT_info) {
+      if (instr->dest &&
+          memory_poll_logic::OverlapsStoredContextRange(
+              stored_context_ranges, instr->src1.offset,
+              context_type_bytes(instr->dest->type))) {
+        loop_carried_mutated.insert(instr->dest);
+      }
+      continue;
+    }
     if (op == &OPCODE_LOAD_info || op == &OPCODE_LOAD_OFFSET_info) {
+      const bool addr_mutated =
+          (instr->src1.value && loop_carried_mutated.count(instr->src1.value)) ||
+          (op == &OPCODE_LOAD_OFFSET_info && instr->src2.value &&
+           loop_carried_mutated.count(instr->src2.value));
+      if (addr_mutated) {
+        return reject("load address depends on loop-carried context state",
+                      nullptr);
+      }
       saw_load = true;
       load_tainted.insert(instr->dest);
       continue;
     }
     if (IsAllowedDataOp(op)) {
-      // Propagate "derived from the polled load" through the data chain.
+      // Propagate "derived from the polled load" and loop-carried mutation
+      // through the data chain.
       if (instr->dest) {
         Value* srcs[3] = {nullptr, nullptr, nullptr};
         uint32_t sig = op->signature;
@@ -185,9 +242,14 @@ bool MemoryPollParkPass::TryInstrumentLoop(HIRBuilder* builder, Block* block) {
           srcs[2] = instr->src3.value;
         }
         for (Value* src : srcs) {
-          if (src && load_tainted.count(src)) {
+          if (!src) {
+            continue;
+          }
+          if (load_tainted.count(src)) {
             load_tainted.insert(instr->dest);
-            break;
+          }
+          if (loop_carried_mutated.count(src)) {
+            loop_carried_mutated.insert(instr->dest);
           }
         }
       }
@@ -216,7 +278,17 @@ bool MemoryPollParkPass::TryInstrumentLoop(HIRBuilder* builder, Block* block) {
   Instr* backoff = builder->SpinBackoff(1);
   backoff->MoveBefore(loop_branch);
 
-  XELOGI("MemoryPollPark: parked poll loop at guest {:08X}", guest_address);
+  uint64_t func_address = 0;
+  if (Block* first = builder->first_block()) {
+    for (Instr* instr = first->instr_head; instr; instr = instr->next) {
+      if (instr->opcode == &OPCODE_SOURCE_OFFSET_info) {
+        func_address = instr->src1.offset;
+        break;
+      }
+    }
+  }
+  XELOGI("MemoryPollPark: parked poll loop at guest {:08X} (func {:08X})",
+         guest_address, func_address);
   return true;
 }
 

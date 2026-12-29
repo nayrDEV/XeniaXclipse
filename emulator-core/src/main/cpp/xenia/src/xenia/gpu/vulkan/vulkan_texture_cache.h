@@ -53,9 +53,13 @@ class VulkanTextureCache final : public TextureCache {
     // bounds or hazard updates shared memory alone and invalidates prior
     // coverage for the overwritten rows in the same frame.
     uint32_t wrote_texture;
-    // 0 = ineligible, 1 = eligible unswapped, 2 = eligible with copy_dest_swap
-    // (R<->B delegated to hardware VkImageView VkComponentMapping).
+    // 0 = ineligible, 1 = eligible unswapped color copy_image,
+    // 2 = eligible color copy_image with copy_dest_swap (R<->B via view),
+    // 3 = eligible 1x depth copy_image (D32_SFLOAT_S8/D24_UNORM_S8 HTILE),
+    // 4 = eligible 1x 7e3 B10G11R11 -> RGBA16F hardware blit_image.
     uint32_t copy_image_eligible = 0;
+    // Host depth Vulkan format for copy_image_eligible == 3 (0 otherwise).
+    VkFormat depth_vk_format = VK_FORMAT_UNDEFINED;
     // Memory is reused across scenes, so coverage must only trust resolves
     // from the frame being served.
     uint64_t frame;
@@ -110,6 +114,37 @@ class VulkanTextureCache final : public TextureCache {
                                   uint32_t height,
                                   const ResolveDestTextureInfo& info,
                                   bool copy_dest_swap = false);
+  // Returns whether `info` refers to a depth-copy-only promoted 2D texture
+  // whose Vulkan depth format matches `src_depth_vk_format` and whose bounds
+  // cover the destination rectangle for direct vkCmdCopyImage (DEPTH_BIT).
+  bool CanCopyDepthImageToResolveDest(const ResolveDestTextureInfo& info,
+                                      VkFormat src_depth_vk_format,
+                                      int32_t dst_x, int32_t dst_y,
+                                      uint32_t width, uint32_t height) const;
+  // Records vkCmdCopyImage (VK_IMAGE_ASPECT_DEPTH_BIT) from a 1x depth render
+  // target in TRANSFER_SRC_OPTIMAL into a depth-copy-only promoted texture.
+  void RecordResolveDestDepthCopyImage(VkImage src_image, uint32_t src_x,
+                                       uint32_t src_y, uint32_t dst_x,
+                                       uint32_t dst_y, uint32_t width,
+                                       uint32_t height,
+                                       const ResolveDestTextureInfo& info);
+  // Returns whether `info` refers to a promoted 2D color texture eligible for
+  // a 1:1 nearest hardware vkCmdBlitImage from `src_vk_format` (e.g.
+  // B10G11R11_UFLOAT_PACK32 -> R16G16B16A16_SFLOAT).
+  bool CanBlitImageToResolveDest(const ResolveDestTextureInfo& info,
+                                 VkFormat src_vk_format, int32_t dst_x,
+                                 int32_t dst_y, uint32_t width, uint32_t height,
+                                 bool copy_dest_swap = false) const;
+  // Records 1:1 nearest vkCmdBlitImage from a 1x color render target in
+  // TRANSFER_SRC_OPTIMAL into the promoted destination texture.
+  void RecordResolveDestBlitImage(VkImage src_image, uint32_t src_x,
+                                  uint32_t src_y, uint32_t dst_x,
+                                  uint32_t dst_y, uint32_t width,
+                                  uint32_t height,
+                                  const ResolveDestTextureInfo& info,
+                                  bool copy_dest_swap = false);
+  // Returns true if `info` refers to a depth-copy-only promoted texture.
+  bool IsResolveDestDepthCopyOnly(const ResolveDestTextureInfo& info) const;
   // Returns true if a partial compute store would mix unswapped/swapped R<->B
   // pixels in a texture whose last full write came from a swapped copy_image.
   bool IsResolveDestSwappedRB(const ResolveDestTextureInfo& info) const;
@@ -248,6 +283,10 @@ class VulkanTextureCache final : public TextureCache {
   bool ShouldPromoteToResolveDest(const TextureKey& key) const;
   bool ShouldPromoteAsDccCopyOnly(const TextureKey& key,
                                   VkFormat host_format) const;
+  bool ShouldPromoteDepthAsCopyOnly(const TextureKey& key,
+                                    VkFormat* depth_vk_format_out) const;
+  bool SupportsDepthCopyImageFormat(VkFormat format) const;
+  bool SupportsBlitFormatPair(VkFormat src_format, VkFormat dst_format) const;
   void RefreshBindingsForSwappedRBChange(VulkanTexture& texture);
   // The format of the image of a texture with the key, and with mutable
   // formats the other one of its unsigned and signed versions.
@@ -586,6 +625,10 @@ class VulkanTextureCache final : public TextureCache {
     // Promoted for direct vkCmdCopyImage resolves without STORAGE usage so the
     // image preserves hardware DCC and stays in SHADER_READ_ONLY_OPTIMAL.
     bool resolve_dest_copy_only_ = false;
+    // Non-UNDEFINED when promoted as a hardware depth image (e.g.
+    // VK_FORMAT_D32_SFLOAT_S8_UINT) for direct vkCmdCopyImage depth resolves
+    // with HTILE preserved and DEPTH_BIT sampling views.
+    VkFormat depth_copy_format_ = VK_FORMAT_UNDEFINED;
     // True when image texels were copied raw from an unswapped RT for a
     // copy_dest_swap=1 resolve; GetView applies SwapRedBlueHostSwizzle via
     // zero-cost hardware VkComponentMapping.
@@ -660,6 +703,19 @@ class VulkanTextureCache final : public TextureCache {
     }
     void SetResolveDestCopyOnly() { resolve_dest_copy_only_ = true; }
     bool is_resolve_dest_copy_only() const { return resolve_dest_copy_only_; }
+    void SetDepthCopyOnly(VkFormat format) {
+      resolve_dest_copy_only_ = true;
+      depth_copy_format_ = format;
+    }
+    bool is_depth_copy_only() const {
+      return depth_copy_format_ != VK_FORMAT_UNDEFINED;
+    }
+    VkFormat depth_copy_format() const { return depth_copy_format_; }
+    VkImageAspectFlags barrier_aspect_mask() const {
+      return is_depth_copy_only()
+                 ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                 : VK_IMAGE_ASPECT_COLOR_BIT;
+    }
     bool is_resolve_dest_promoted() const {
       return resolve_dest_storage_view_ != VK_NULL_HANDLE ||
              resolve_dest_copy_only_;

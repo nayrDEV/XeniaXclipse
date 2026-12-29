@@ -204,6 +204,15 @@ DEFINE_bool(
     "override: debug.xendroid.resolve_dcc_textures.",
     "Vulkan");
 DEFINE_bool(
+    vulkan_direct_host_resolve_depth_copy_image, false,
+    "With vulkan_direct_host_resolve + texture_only (and "
+    "vulkan_in_pass_resolve=false): promote 1x depth resolve destinations "
+    "(k_24_8 / k_24_8_FLOAT) as matching hardware depth images "
+    "(D32_SFLOAT_S8 / D24_UNORM_S8) without STORAGE_BIT and copy directly via "
+    "vkCmdCopyImage (VK_IMAGE_ASPECT_DEPTH_BIT), preserving RDNA2 HTILE. "
+    "Runtime override: debug.xendroid.resolve_depth_copy_image.",
+    "Vulkan");
+DEFINE_bool(
     vulkan_direct_host_resolve_owned_rects, false,
     "With vulkan_direct_host_resolve: use only source rectangles whose render "
     "target kind (color or depth) matches the resolve. EDRAM ranges currently "
@@ -4187,9 +4196,13 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
     // and so does the store.
     uint32_t base_delta = 0;
     const bool allow_copy_only_lookup =
-        !resolve_is_depth && cvars::vulkan_direct_host_resolve_copy_image &&
-        ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
-         cvars::vulkan_direct_host_resolve_color_texture_only);
+        (!resolve_is_depth && cvars::vulkan_direct_host_resolve_copy_image &&
+         ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
+          cvars::vulkan_direct_host_resolve_color_texture_only)) ||
+        (resolve_is_depth &&
+         cvars::vulkan_direct_host_resolve_depth_copy_image &&
+         ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
+          cvars::vulkan_direct_host_resolve_texture_only));
     texture_view = texture_cache.GetResolveDestStorageViewForCompute(
         dest_base_unadjusted,
         resolve_info.copy_dest_coordinate_info.pitch_aligned_div_32,
@@ -4687,6 +4700,10 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       !resolve_is_depth &&
       ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
        cvars::vulkan_direct_host_resolve_color_texture_only);
+  const bool depth_texture_only_active =
+      resolve_is_depth &&
+      ((cvars::vulkan_debug_gpu_probe & kGpuProbeTextureOnlyResolves) ||
+       cvars::vulkan_direct_host_resolve_texture_only);
   const bool single_src_has_conv_flags =
       sources.size() == 1 &&
       (sources[0].flags &
@@ -4701,6 +4718,10 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
   const VkFormat single_src_vk_format =
       (!resolve_is_depth && sources.size() == 1)
           ? GetColorVulkanFormat(sources[0].key.GetColorFormat())
+          : VK_FORMAT_UNDEFINED;
+  const VkFormat single_src_depth_vk_format =
+      (resolve_is_depth && sources.size() == 1)
+          ? GetDepthVulkanFormat(sources[0].key.GetDepthFormat())
           : VK_FORMAT_UNDEFINED;
   const bool copy_dest_swap = resolve_info.copy_dest_info.copy_dest_swap != 0;
   const bool single_src_rb_swap_via_view =
@@ -4722,6 +4743,44 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       single_src_copy_image_base_shape && !copy_dest_swap;
   const bool single_src_copy_image_shape_rb_swap =
       single_src_copy_image_base_shape && single_src_rb_swap_via_view;
+  const xenos::TextureFormat resolve_dest_base_fmt =
+      GetBaseFormat(xenos::TextureFormat(
+          resolve_info.copy_dest_info.copy_dest_format));
+  const bool depth_resolve_format_matches =
+      resolve_is_depth &&
+      resolve_opts::DoDepthResolveAndTextureFormatsMatch(
+          uint32_t(resolve_depth_format), uint32_t(resolve_dest_base_fmt),
+          uint32_t(xenos::DepthRenderTargetFormat::kD24S8),
+          uint32_t(xenos::DepthRenderTargetFormat::kD24FS8),
+          uint32_t(xenos::TextureFormat::k_24_8),
+          uint32_t(xenos::TextureFormat::k_24_8_FLOAT));
+  const bool single_src_depth_copy_image_shape =
+      resolve_is_depth && !IsDrawResolutionScaled() &&
+      !host_render_scale_.IsDownscale() && sources.size() == 1 &&
+      !sources[0].source_is_2x2 && single_src_1x_or_sss &&
+      !resolve_info.copy_dest_info.copy_dest_array &&
+      !resolve_info.depth_edram_info.fill_half_pixel_offset &&
+      depth_resolve_format_matches &&
+      single_src_depth_vk_format != VK_FORMAT_UNDEFINED;
+  const bool single_src_blit_7e3_rb_swap_via_view =
+      copy_dest_swap &&
+      command_processor_.GetVulkanDevice()
+          ->properties()
+          .imageViewFormatSwizzle;
+  const bool single_src_blit_7e3_to_rgba16f_base_shape =
+      !resolve_is_depth && !IsDrawResolutionScaled() &&
+      !host_render_scale_.IsDownscale() && sources.size() == 1 &&
+      !sources[0].source_is_2x2 && single_src_1x_or_sss &&
+      !single_src_has_conv_flags &&
+      !resolve_info.copy_dest_info.copy_dest_exp_bias &&
+      !resolve_info.copy_dest_info.copy_dest_array &&
+      single_src_vk_format == VK_FORMAT_B10G11R11_UFLOAT_PACK32 &&
+      resolve_dest_base_fmt == xenos::TextureFormat::k_16_16_16_16_FLOAT;
+  const bool single_src_blit_7e3_to_rgba16f_shape =
+      single_src_blit_7e3_to_rgba16f_base_shape && !copy_dest_swap;
+  const bool single_src_blit_7e3_to_rgba16f_shape_rb_swap =
+      single_src_blit_7e3_to_rgba16f_base_shape &&
+      single_src_blit_7e3_rb_swap_via_view;
 
   bool used_copy_image = false;
   bool to_texture = false;
@@ -4784,6 +4843,160 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
       }
       used_copy_image = true;
       to_texture = true;
+    }
+  } else if (resolve_opts::CanUseDirectResolveDepthCopyImage(
+                 cvars::vulkan_direct_host_resolve_depth_copy_image,
+                 depth_texture_only_active, resolve_is_depth,
+                 IsDrawResolutionScaled(), host_render_scale_.IsDownscale(),
+                 texture_info.texture != nullptr,
+                 texture_cache.IsResolveDestDepthCopyOnly(texture_info),
+                 uint32_t(sources.size()),
+                 sources.size() == 1 ? sources[0].source_is_2x2 : true,
+                 single_src_1x_or_sss,
+                 resolve_info.copy_dest_info.copy_dest_array != 0,
+                 resolve_info.depth_edram_info.fill_half_pixel_offset != 0,
+                 depth_resolve_format_matches &&
+                     resolve_opts::DoDepthResolveAndTextureFormatsMatch(
+                         uint32_t(resolve_depth_format), texture_info.format,
+                         uint32_t(xenos::DepthRenderTargetFormat::kD24S8),
+                         uint32_t(xenos::DepthRenderTargetFormat::kD24FS8),
+                         uint32_t(xenos::TextureFormat::k_24_8),
+                         uint32_t(xenos::TextureFormat::k_24_8_FLOAT)))) {
+    uint32_t copy_src_x = 0, copy_src_y = 0, copy_w = 0, copy_h = 0;
+    const int32_t copy_dst_x =
+        int32_t(resolve_info.copy_dest_x0) + texture_delta_x;
+    const int32_t copy_dst_y =
+        int32_t(resolve_info.copy_dest_y0) + texture_delta_y;
+    if (compute_contiguous_source_offset(sources[0], copy_src_x, copy_src_y,
+                                         copy_w, copy_h) &&
+        texture_cache.CanCopyDepthImageToResolveDest(
+            texture_info, single_src_depth_vk_format, copy_dst_x, copy_dst_y,
+            copy_w, copy_h)) {
+      VulkanRenderTarget& src_rt = *sources[0].render_target;
+      command_processor_.PushImageMemoryBarrier(
+          src_rt.image(),
+          ui::vulkan::util::InitializeSubresourceRange(
+              VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT),
+          src_rt.current_stage_mask(), VK_PIPELINE_STAGE_TRANSFER_BIT,
+          src_rt.current_access_mask(), VK_ACCESS_TRANSFER_READ_BIT,
+          src_rt.current_layout(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+      src_rt.SetUsage(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                      VK_ACCESS_TRANSFER_READ_BIT,
+                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+      texture_cache.BeginResolveDestTransferCopy(texture_info);
+      command_processor_.SubmitBarriers(true);
+      const bool copy_timed = OpenResolveCopyDispatchTimestamp(true);
+      texture_cache.RecordResolveDestDepthCopyImage(
+          src_rt.image(), copy_src_x, copy_src_y, uint32_t(copy_dst_x),
+          uint32_t(copy_dst_y), copy_w, copy_h, texture_info);
+      if (copy_timed) {
+        command_processor_.CloseMiscTimestamp();
+      }
+      if (cvars::log_gpu_frame_time_breakdown) {
+        static uint32_t depth_copy_logged_count = 0;
+        const uint64_t log_key =
+            (uint64_t(last_resolve_key_) << 32) | (UINT64_C(1) << 29) |
+            sources[0].key.key;
+        if (depth_copy_logged_count < 32 &&
+            direct_resolves_logged_.insert(log_key).second) {
+          ++depth_copy_logged_count;
+          XELOGI("VkCopyImageDepthResolve: {}x{} dfmt={} vk={} (#{})", copy_w,
+                 copy_h, uint32_t(resolve_depth_format),
+                 uint32_t(single_src_depth_vk_format), depth_copy_logged_count);
+        }
+      }
+      used_copy_image = true;
+      to_texture = true;
+    }
+  } else if (resolve_opts::CanUseDirectResolveBlit7e3ToRgba16F(
+                 cvars::vulkan_direct_host_resolve_copy_image,
+                 color_texture_only_active, resolve_is_depth,
+                 IsDrawResolutionScaled(), host_render_scale_.IsDownscale(),
+                 texture_info.texture != nullptr, uint32_t(sources.size()),
+                 sources.size() == 1 ? sources[0].source_is_2x2 : true,
+                 single_src_1x_or_sss, single_src_has_conv_flags,
+                 copy_dest_swap,
+                 resolve_info.copy_dest_info.copy_dest_exp_bias != 0,
+                 resolve_info.copy_dest_info.copy_dest_array != 0,
+                 single_src_vk_format == VK_FORMAT_B10G11R11_UFLOAT_PACK32,
+                 xenos::TextureFormat(texture_info.format) ==
+                     xenos::TextureFormat::k_16_16_16_16_FLOAT,
+                 single_src_blit_7e3_rb_swap_via_view)) {
+    uint32_t copy_src_x = 0, copy_src_y = 0, copy_w = 0, copy_h = 0;
+    const int32_t copy_dst_x =
+        int32_t(resolve_info.copy_dest_x0) + texture_delta_x;
+    const int32_t copy_dst_y =
+        int32_t(resolve_info.copy_dest_y0) + texture_delta_y;
+    if (compute_contiguous_source_offset(sources[0], copy_src_x, copy_src_y,
+                                         copy_w, copy_h) &&
+        texture_cache.CanBlitImageToResolveDest(
+            texture_info, single_src_vk_format, copy_dst_x, copy_dst_y, copy_w,
+            copy_h, copy_dest_swap)) {
+      VulkanRenderTarget& src_rt = *sources[0].render_target;
+      command_processor_.PushImageMemoryBarrier(
+          src_rt.image(),
+          ui::vulkan::util::InitializeSubresourceRange(
+              VK_IMAGE_ASPECT_COLOR_BIT),
+          src_rt.current_stage_mask(), VK_PIPELINE_STAGE_TRANSFER_BIT,
+          src_rt.current_access_mask(), VK_ACCESS_TRANSFER_READ_BIT,
+          src_rt.current_layout(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+      src_rt.SetUsage(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                      VK_ACCESS_TRANSFER_READ_BIT,
+                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+      texture_cache.BeginResolveDestTransferCopy(texture_info);
+      command_processor_.SubmitBarriers(true);
+      const bool copy_timed = OpenResolveCopyDispatchTimestamp(true);
+      texture_cache.RecordResolveDestBlitImage(
+          src_rt.image(), copy_src_x, copy_src_y, uint32_t(copy_dst_x),
+          uint32_t(copy_dst_y), copy_w, copy_h, texture_info, copy_dest_swap);
+      if (copy_timed) {
+        command_processor_.CloseMiscTimestamp();
+      }
+      if (cvars::log_gpu_frame_time_breakdown) {
+        static uint32_t blit_7e3_logged_count = 0;
+        const uint64_t log_key =
+            (uint64_t(last_resolve_key_) << 32) | (UINT64_C(1) << 28) |
+            sources[0].key.key;
+        if (blit_7e3_logged_count < 32 &&
+            direct_resolves_logged_.insert(log_key).second) {
+          ++blit_7e3_logged_count;
+          XELOGI("VkBlit7e3Resolve: {}x{} fmt={} swap={} copy_only={} (#{})",
+                 copy_w, copy_h, uint32_t(resolve_color_format),
+                 uint32_t(copy_dest_swap), uint32_t(texture_copy_only),
+                 blit_7e3_logged_count);
+        }
+      }
+      used_copy_image = true;
+      to_texture = true;
+    }
+  }
+  if (!used_copy_image && cvars::vulkan_resolve_dest_diag &&
+      (resolve_is_depth ||
+       resolve_dest_base_fmt == xenos::TextureFormat::k_16_16_16_16_FLOAT)) {
+    static uint32_t miss_diag_logged = 0;
+    const uint64_t diag_key =
+        (uint64_t(0xD5) << 56) | last_resolve_key_;
+    if (miss_diag_logged < 16 &&
+        resolve_dest_diag_logged_.insert(diag_key).second) {
+      ++miss_diag_logged;
+      XELOGI(
+          "VkCopyBlitSkip: depth={} {}x{} srcs={} src_vk={} dvk={} "
+          "dest_fmt={} swap={} exp_bias={} conv={} arr={} hpo={} tex={} "
+          "dco={} shape_d={} shape_b={}/{}",
+          resolve_is_depth ? 1 : 0,
+          uint32_t(resolve_info.coordinate_info.width_div_8) << 3,
+          uint32_t(resolve_info.height_div_8) << 3, sources.size(),
+          uint32_t(single_src_vk_format), uint32_t(single_src_depth_vk_format),
+          uint32_t(resolve_dest_base_fmt), copy_dest_swap ? 1 : 0,
+          int32_t(resolve_info.copy_dest_info.copy_dest_exp_bias),
+          single_src_has_conv_flags ? 1 : 0,
+          resolve_info.copy_dest_info.copy_dest_array ? 1 : 0,
+          resolve_info.depth_edram_info.fill_half_pixel_offset ? 1 : 0,
+          texture_info.texture ? 1 : 0,
+          texture_cache.IsResolveDestDepthCopyOnly(texture_info) ? 1 : 0,
+          single_src_depth_copy_image_shape ? 1 : 0,
+          single_src_blit_7e3_to_rgba16f_shape ? 1 : 0,
+          single_src_blit_7e3_to_rgba16f_shape_rb_swap ? 1 : 0);
     }
   }
 
@@ -5217,13 +5430,23 @@ bool VulkanRenderTargetCache::TryDirectHostResolveCopy(
     dest_desc.endian = uint32_t(resolve_info.copy_dest_info.copy_dest_endian);
     dest_desc.is_array = uint32_t(resolve_info.copy_dest_info.copy_dest_array);
     dest_desc.wrote_texture = 0;
-    dest_desc.copy_image_eligible =
-        (sources.size() == 1 &&
-         sources[0].key.msaa_samples == xenos::MsaaSamples::k1X)
-            ? (single_src_copy_image_shape
-                   ? 1u
-                   : (single_src_copy_image_shape_rb_swap ? 2u : 0u))
-            : 0u;
+    dest_desc.copy_image_eligible = 0u;
+    dest_desc.depth_vk_format = VK_FORMAT_UNDEFINED;
+    if (sources.size() == 1 &&
+        sources[0].key.msaa_samples == xenos::MsaaSamples::k1X) {
+      if (single_src_copy_image_shape) {
+        dest_desc.copy_image_eligible = 1u;
+      } else if (single_src_copy_image_shape_rb_swap) {
+        dest_desc.copy_image_eligible = 2u;
+      } else if (single_src_depth_copy_image_shape) {
+        dest_desc.copy_image_eligible = 3u;
+        dest_desc.depth_vk_format = single_src_depth_vk_format;
+      } else if (single_src_blit_7e3_to_rgba16f_shape) {
+        dest_desc.copy_image_eligible = 4u;
+      } else if (single_src_blit_7e3_to_rgba16f_shape_rb_swap) {
+        dest_desc.copy_image_eligible = 5u;
+      }
+    }
     dest_desc.frame = command_processor_.GetCurrentFrame();
     texture_cache.NoteResolveDestination(dest_desc);
   } else if (!to_texture) {

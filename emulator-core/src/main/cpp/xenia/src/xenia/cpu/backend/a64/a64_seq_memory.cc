@@ -29,6 +29,7 @@
 #include "xenia/cpu/backend/a64/a64_seq_util.h"
 #include "xenia/cpu/backend/a64/a64_stack_layout.h"
 #include "xenia/cpu/backend/a64/a64_tracers.h"
+#include "xenia/cpu/backend/a64/spin_backoff_park_logic.h"
 #include "xenia/cpu/compiler/passes/volatile_gpr_clobber.h"
 #include "xenia/cpu/hir/instr.h"
 #include "xenia/cpu/ppc/ppc_context.h"
@@ -231,13 +232,8 @@ void RecordSpinEpisode(int64_t dur_ns, int64_t now_ns) {
 // cooperative scheduler - blocking a dispatch thread there can stall the
 // sibling fiber that releases the polled word (raw-jit-spin-path.md Blocker 2).
 // The sleep timeout guarantees forward progress, so no wake plumbing is needed.
-static void SpinBackoffParkThunk(void* /*ppc_context*/) {
-  static constexpr uint32_t kSpinIters = 24;
-  static constexpr int64_t kParkNs = 30000;  // 30us bounded park
-  static constexpr int64_t kGapNs = 200000;  // >200us idle -> new episode
-  thread_local uint32_t consec = 0;
-  thread_local int64_t last_ns = 0;
-  thread_local int64_t ep_start_ns = 0;
+static void SpinBackoffParkThunk(void* /*ppc_context*/, uint64_t site_id) {
+  thread_local SpinBackoffParkState state;
   if (cvars::guest_scheduler) {
     // Cooperative path: host-parking would stall co-resident fibers (the NFS
     // Most Wanted deadlock class) and host-spinning never runs the producer,
@@ -258,22 +254,22 @@ static void SpinBackoffParkThunk(void* /*ppc_context*/) {
       std::chrono::duration_cast<std::chrono::nanoseconds>(
           std::chrono::steady_clock::now().time_since_epoch())
           .count();
-  if (now_ns - last_ns > kGapNs) {
-    // A gap since the last poll ends the previous episode; record its duration.
-    if (cvars::log_spin_wait_histogram && last_ns != 0) {
-      RecordSpinEpisode(last_ns - ep_start_ns, now_ns);
-    }
-    consec = 0;
-    ep_start_ns = now_ns;
+  const auto decision = state.Step(site_id, now_ns);
+  if (decision.episode_ended && cvars::log_spin_wait_histogram) {
+    RecordSpinEpisode(decision.ended_episode_ns, now_ns);
   }
-  last_ns = now_ns;
-  if (++consec < kSpinIters) {
+  if (decision.sleep_ns == 0) {
     for (uint32_t n = 0; n < 8; ++n) {
       __asm__ __volatile__("isb sy" ::: "memory");
     }
     return;
   }
-  xe::threading::NanoSleep(kParkNs);
+  xe::threading::NanoSleep(decision.sleep_ns);
+  const int64_t wake_ns =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::steady_clock::now().time_since_epoch())
+          .count();
+  state.RecordWake(wake_ns);
 }
 
 namespace {
@@ -388,7 +384,7 @@ void SpinWaitParkThunk(void* raw_context) {
   auto* context = static_cast<ppc::PPCContext*>(raw_context);
   auto* yield_handler = xe::cpu::backend::spin_backoff_yield_handler;
   const int32_t mode = cvars::spin_park_mode;
-  if (mode <= 0 || !yield_handler) {
+  if (mode <= 0 || (!yield_handler && cvars::guest_scheduler)) {
     if (yield_handler && context->preempt_requested) {
       yield_handler(raw_context);
     }
@@ -407,7 +403,7 @@ void SpinWaitParkThunk(void* raw_context) {
     SpinParkMaybeLog(now_ns);
   }
   last_ns = now_ns;
-  if (context->preempt_requested) {
+  if (yield_handler && context->preempt_requested) {
     yield_handler(raw_context);
     last_ns = SpinParkNowNs();
     return;
@@ -423,7 +419,7 @@ void SpinWaitParkThunk(void* raw_context) {
     last_generation = generation;
     return;
   }
-  if (yield_handler(raw_context)) {
+  if (yield_handler && yield_handler(raw_context)) {
     spin_park_stats.yields.fetch_add(1, std::memory_order_relaxed);
     last_ns = SpinParkNowNs();
     return;
@@ -460,6 +456,13 @@ struct SPIN_BACKOFF
     if (!count) {
       return;
     }
+    if (!cvars::spin_park_guest_functions.empty() &&
+        IsSpinParkGuestFunction(e, e.current_guest_function())) {
+      // A known wait for the GPU: works under both cooperative fibers and host
+      // OS threads (even when generic a64_park_spin_backoff is disabled).
+      e.CallNativeSafe(reinterpret_cast<void*>(&SpinWaitParkThunk));
+      return;
+    }
     if (cvars::a64_park_spin_backoff) {
       // Adaptive spin-then-park (see SpinBackoffParkThunk): cheap for short
       // waits, a real short sleep for long ones. CallNativeSafe preserves guest
@@ -469,14 +472,8 @@ struct SPIN_BACKOFF
       // runnable, but the call is a full guest->host thunk (28 Q-regs, 464 B
       // frame) plus a thread_local lookup. Gate it on the scheduler's own
       // give-way flag so the common case is two instructions.
+      const uint64_t site_id = static_cast<uint64_t>(e.current_guest_function());
       if (cvars::guest_scheduler) {
-        if (IsSpinParkGuestFunction(e, e.current_guest_function())) {
-          // A known wait for the GPU: the helper checks spin_park_mode at run
-          // time (and the give-way flag itself), so it can be switched without
-          // retranslating anything.
-          e.CallNativeSafe(reinterpret_cast<void*>(&SpinWaitParkThunk));
-          return;
-        }
         static_assert(offsetof(ppc::PPCContext, preempt_requested) < 4096);
         auto& skip = e.NewCachedLabel();
         e.ldrb(e.w16, Xbyak_aarch64::ptr(
@@ -484,10 +481,12 @@ struct SPIN_BACKOFF
                           static_cast<uint32_t>(offsetof(
                               ppc::PPCContext, preempt_requested))));
         e.cbz(e.w16, skip);
+        e.mov(e.x1, site_id);
         e.CallNativeSafe(reinterpret_cast<void*>(&SpinBackoffParkThunk));
         e.L(skip);
         return;
       }
+      e.mov(e.x1, site_id);
       e.CallNativeSafe(reinterpret_cast<void*>(&SpinBackoffParkThunk));
       return;
     }

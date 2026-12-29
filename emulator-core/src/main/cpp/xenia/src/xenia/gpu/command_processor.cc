@@ -59,9 +59,11 @@ DECLARE_bool(vulkan_late_swap_present);
 #include "xenia/gpu/sampler_info.h"
 #include "xenia/gpu/texture_info.h"
 #include "xenia/gpu/xenos_zpd_report.h"
+#include "xenia/cpu/ppc/ppc_context.h"
 #include "xenia/kernel/guest_scheduler.h"
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/user_module.h"
+#include "xenia/kernel/xthread.h"
 
 namespace {
 std::atomic<uint64_t> cpu_hint_last_swap_ns_{0};
@@ -862,6 +864,70 @@ uint64_t CommandProcessor::FrameWaitBegin() {
   return (cvars::log_gpu_frame_time_breakdown || cvars::gpu_performance_hint)
              ? FrameStatsNow()
              : 0;
+}
+
+void CommandProcessor::DumpGpuStallDiagnostics(const char* reason,
+                                               uint32_t detail0,
+                                               uint32_t detail1,
+                                               uint32_t detail2) {
+  if (!cvars::log_gpu_frame_time_breakdown || !kernel_state_ || !memory_) {
+    return;
+  }
+  const uint32_t wb_val =
+      read_ptr_writeback_ptr_
+          ? xe::load_and_swap<uint32_t>(
+                memory_->TranslatePhysical(read_ptr_writeback_ptr_))
+          : 0u;
+  XELOGW(
+      "GpuStallDiag[{}]: d0=0x{:08X} d1=0x{:08X} d2=0x{:08X} | rptr=0x{:X} "
+      "wptr=0x{:X} wb=0x{:X} held={} frame={}",
+      reason ? reason : "?", detail0, detail1, detail2, read_ptr_index_,
+      write_ptr_index_.load(std::memory_order_relaxed), wb_val,
+      held_guest_signals_.size(), counter_);
+  const auto tids = kernel_state_->GetAllThreadIDs();
+  for (uint32_t tid : tids) {
+    auto thr = kernel_state_->GetThreadByID(tid);
+    if (!thr || !thr->is_guest_thread() || !thr->thread_state()) {
+      continue;
+    }
+    auto* ctx = thr->thread_state()->context();
+    if (!ctx) {
+      continue;
+    }
+    const uint32_t lr = uint32_t(ctx->lr);
+    const uint32_t sp_pc = uint32_t(ctx->last_safepoint_pc);
+    const uint32_t ctr = uint32_t(ctx->ctr);
+    const uint32_t r3 = uint32_t(ctx->r[3]);
+    const uint32_t r4 = uint32_t(ctx->r[4]);
+    const uint32_t cpu = thr->active_cpu();
+    XELOGW(
+        "  XThr {:08X} '{}' cpu={} lr={:08X} sp={:08X} ctr={:08X} r3={:08X} "
+        "r4={:08X}",
+        thr->handle(), thr->name(), cpu, lr, sp_pc, ctr, r3, r4);
+    const uint32_t dump_pc = (sp_pc >= 0x82000100u && sp_pc < 0x83800000u)
+                                 ? (sp_pc & ~3u)
+                                 : ((lr >= 0x82000100u && lr < 0x83800000u)
+                                        ? (lr & ~3u)
+                                        : 0u);
+    if (dump_pc) {
+      const uint32_t start = dump_pc - 0x20u;
+      uint32_t w[24] = {};
+      for (int k = 0; k < 24; ++k) {
+        w[k] = xe::load_and_swap<uint32_t>(
+            memory_->TranslateVirtual(start + uint32_t(k) * 4u));
+      }
+      XELOGW(
+          "    PPC@{:08X} (pc={:08X}): {:08X} {:08X} {:08X} {:08X} {:08X} "
+          "{:08X} {:08X} {:08X} | {:08X} {:08X} {:08X} {:08X}",
+          start, dump_pc, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7],
+          w[8], w[9], w[10], w[11]);
+      XELOGW(
+          "    PPC@{:08X}: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} "
+          "{:08X} {:08X} {:08X} {:08X} {:08X}",
+          start + 0x30u, w[12], w[13], w[14], w[15], w[16], w[17], w[18],
+          w[19], w[20], w[21], w[22], w[23]);
+    }
+  }
 }
 
 void CommandProcessor::FrameHintEndFrame() {
@@ -2079,12 +2145,21 @@ void CommandProcessor::WorkerThreadMain() {
       const uint64_t fs_stall_begin = FrameWaitBegin();
       PrepareForWait();
       uint32_t loop_count = 0;
+      bool stall_diag_dumped = false;
+      const uint64_t stall_diag_begin_ns =
+          cvars::log_gpu_frame_time_breakdown ? FrameStatsNow() : 0;
       do {
         // If we spin around too much, revert to a "low-power" state.
         if (loop_count > cvars::gpu_stall_spin_iterations) {
           constexpr int wait_time_ms = 2;
           xe::threading::Wait(write_ptr_index_event_.get(), true,
                               std::chrono::milliseconds(wait_time_ms));
+          if (!stall_diag_dumped && stall_diag_begin_ns &&
+              (FrameStatsNow() - stall_diag_begin_ns) >= UINT64_C(5000000000)) {
+            stall_diag_dumped = true;
+            DumpGpuStallDiagnostics("Stall", read_ptr_index_, write_ptr_index,
+                                    uint32_t(held_guest_signals_.size()));
+          }
         } else {
           xe::threading::MaybeYield();
         }

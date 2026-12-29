@@ -496,8 +496,7 @@ bool A64Emitter::Emit(hir::HIRBuilder* builder, size_t stack_size,
   // in spin_park_guest_functions without an internal OPCODE_SPIN_BACKOFF, emit
   // the adaptive SpinWaitParkThunk call once at function entry (where all guest
   // state lives in PPCContext).
-  if (cvars::guest_scheduler && cvars::a64_park_spin_backoff &&
-      !cvars::spin_park_guest_functions.empty() && current_guest_function_ &&
+  if (!cvars::spin_park_guest_functions.empty() && current_guest_function_ &&
       !BuilderContainsOpcode(builder, hir::OPCODE_SPIN_BACKOFF) &&
       IsSpinParkGuestFunction(*this, current_guest_function_)) {
     // At function entry zero VEC registers are live; avoid 28 Q-reg spills.

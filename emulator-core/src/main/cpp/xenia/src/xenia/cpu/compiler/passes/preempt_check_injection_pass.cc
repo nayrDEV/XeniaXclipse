@@ -16,6 +16,7 @@
 #include "xenia/cpu/hir/hir_builder.h"
 
 DECLARE_bool(guest_scheduler);
+DECLARE_bool(log_safepoint_pc);
 
 namespace xe {
 namespace cpu {
@@ -44,7 +45,10 @@ bool PreemptCheckInjectionPass::Run(HIRBuilder* builder) {
   // aborts the whole function on false.
   //
   // Read the cvar here, not in the ctor, so a per-title override applies.
-  if (!cvars::guest_scheduler || !builder->first_block()) {
+  // Also inject when log_safepoint_pc is explicitly enabled for diagnostics
+  // so host-threaded (guest_scheduler=false) stall dumps get exact loop PCs.
+  if ((!cvars::guest_scheduler && !cvars::log_safepoint_pc) ||
+      !builder->first_block()) {
     return true;
   }
   // Snapshot existing blocks before injecting any CheckPreempt() instructions
