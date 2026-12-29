@@ -518,3 +518,81 @@ No primeiro benchmark live na vizinhança zoom-out com `feeb4792e`, o `texcopy k
 - **Regressão Gears of War 1 (`4D5307D5`, `bench/borderlands_diag/gow1_regression`):**
   - `[ENG-UE3]` detectado (`.rdata:UnrealEngine3`), `vulkan_direct_host_resolve_depth_copy_image` aplicado via Layer 2, `SpinPark 8222F460` estacionando `75–85%` de CPU, **`29,5 FPS` cravados** no menu 3D, visual limpo e `4D5307D5.config.toml` preservado.
 
+### 5. Rodada Final A64 JIT + I-Cache Shrink + VRS `2×2` (2026-12-29, Arms `14a–22`)
+Para atacar o gargalo de CPU guest remanescente (`XThread8FE0EE40` / `L1-icache-load-misses = 9,55%`) e maximizar o FPS em 720p nativo sem alterar a qualidade visual:
+1. **A64 JIT (`a64_backend.{h,cc}`, `a64_emitter.cc`, `a64_sequences.cc`, `cross_block_context_analysis.h`, `loop_context_promotion_pass.cc`):**
+   - `a64_unified_fpcr_ftz=true`: unifica `fpcr_fpu = DEFAULT_VMX_FPCR` (FTZ+DN), eliminando `msr FPCR` serializantes em `ChangeFpcrMode()` (0 insns) e checagens de modo em `lfs`/`stfs`/`frsp`/`vdot`.
+   - `a64_fast_vmx_estimates=true`, `a64_loop_promote_max_blocks=12`, `a64_loop_promote_max_regs=10` (pool VEC expandido `4 → 8` registradores `v24..v31`) e `inline_leaf_max_instructions=64`.
+   - `EmitIndirectionJumpHelper()` + 4 ponteiros de helper em `A64BackendContext`: compacta stubs inline de `bl` (`92 B → 28 B`), tail `b` (`84 B → 16 B`), `CallIndirect` PIC fallback (`96 B → 16 B`), PIC miss (`28 B → 16 B`), `EnsureSynchronizedGuestAndHostStack` (`20 B → 12 B`) e pareia `PushStackpoint` (`stp`). **`L1-icache-load-misses` caiu `9,55% → 7,97%` (`-16,5%` relativo).**
+   - Promovidos para **Layer 2 `[ENG-UE3]`** (`game_quirks.cc`).
+2. **Layer 3 `0x545407E7` (Borderlands):**
+   - `a64_park_spin_backoff=false` + `spin_park_guest_functions="82C14338:D4F10593374FE1D5"` (`spin_park_mode=1`): estaciona `63,5%` de CPU em menus/loads com `0,0%` de custo em gameplay.
+   - `vulkan_shading_rate=3` (`2×2` VRS em passes 1× 3D depth-tested; UI/HUD/cel-outlines/neon `WELCOME` preservados em `1×1`).
+3. **Medições Finais OOBE (`arm21b_oobe_icache_shrink`, `breakdown=false`, SEM `.toml`):**
+   - Progressão medida em Fyrestone: `24,13 FPS` (`arm_final_clean_75s`) → `24,0–25,8 FPS` (`arm14a`) → `26,4–27,4 FPS` (`arm16`, FPCR FTZ + LoopPromo 12b/10r) → **`28,33 FPS` médio (`+1.108 frames / 39,1 s`, picos sustentados `28,60 FPS` / `143 frames/5 s`, `p50=28,8–29,5 ms`)** em `arm21b_oobe_icache_shrink` (`GPU 85,7% @ 1300 MHz`, `61–65 °C`, média `63,1 °C`, `c4-7` sustentado em `2688 MHz`, visual 100% limpo).
+4. **Tabela GPU Final — Borderlands Fyrestone (`arm22_modolog_breakdown`, `f:1630..1850` @ `1300 MHz`, Modo Log ON) + Dificuldade (0–10):**
+
+| Componente GPU | Baseline `arm0` (`f:2376`, 31 res.) | Final `arm22` (`[ENG-UE3]` + VRS `2×2`) | Dificuldade (0–10) | Status / Nota |
+|---|---:|---:|---:|---|
+| Passes `1280×720` (21–25p, ~3.786d) | 14,50 ms (est. s/ drop) | **12,84 ms** (`-1,0 ms` vs `arm12`) | **5** | **Otimizado** (`VRS 2×2` 1× 3D + FP16 + `relaxed_math=9`) |
+| Resolve depth `1440×480 kD24S8` (6×) | 3,99 ms (`0,665 ms ea`) | **2,31 ms** (`0,385 ms ea`, **`-42%`**) | **4** | **Otimizado** (`vkCmdCopyImage` + HTILE `[ENG-UE3]`) |
+| Resolve depth `1280×720 kD24FS8` (3×) | 3,18 ms (`1,060 ms ea`) | **2,01 ms** (`0,670 ms ea`, **`-37%`**) | **8** | `texture_only`; escala `2.0f` exige compute resolve |
+| Resolve color `1280×720 7e3_AS_16` (2×) | 3,48 ms (`1,740 ms ea`) | **1,99 ms** (`0,995 ms ea`, **`-43%`**) | **7** | `7e3→R11G11B10` + `texture_only`; `exp_bias=-3` |
+| Passes `400×192` (3p) + `640×368` (9p) + xfers | ~3,50 ms | **3,76 ms** | **6** | Pós-FX bloom/DOF fullscreen |
+| Passes `1440×480` (6p) + `800×800` (1p) + `320×256` (20p) | ~2,40 ms | **2,27 ms** | **5** | Shadow maps + luzes |
+| Resolve depth `800×800 kD24S8` (3×) | 1,90 ms (`0,634 ms ea`) | **1,24 ms** (`0,413 ms ea`, **`-35%`**) | **4** | **Otimizado** (`vkCmdCopyImage` + HTILE `[ENG-UE3]`) |
+| Resolve color `1280×720 k_8_8_8_8` (3×) | 2,41 ms (`0,803 ms ea`) | **1,11 ms** (`0,370 ms ea`, **`-54%`**) | **3** | **Otimizado** (`vkCmdCopyImage` + DCC `[ENG-UE3]`) |
+| Resolve color `1280×720 k_2_10_10_10_FLOAT` (1×) | 1,76 ms | **0,98 ms** (**`-44%`**) | **7** | Alias `2_10_10_10_FLOAT → UNORM` (`texload 0,52 ms`) |
+| Resolve color `640×360 k_16_16_FLOAT` (5×) | 1,18 ms (`0,235 ms ea`) | **0,79 ms** (`0,158 ms ea`, **`-33%`**) | **3** | **Otimizado** (`resolve_check_number_format=false` + DCC) |
+| Resolves pequenos (`328×184`, `640×160`, `256×256`) + `texload`/`setup` | ~1,30 ms | **0,99 ms** (`0,46` res + `0,53` tex/setup) | **5** | Custo residual baixo |
+| **Total GPU Real (sem dupla contagem de `misc`)** | **~40,2 ms (`94% @ 74 °C`)** | **`30,29 ms` (`18,87` pass + `10,89` res + `0,53` tex/setup)** | — | **Gap final de `1,5 FPS` (`28,5 vs 30`) é quantização de VSync 30 Hz (`~33,5 ms` ocasionais)** |
+
+---
+
+## 2026-12-29 — Mini Ninjas (`534307E4`, `[ENG-GLC]` Glacier Engine) — Diagnóstico, A/Bs e OOBE 30+ FPS
+
+### 1. Descoberta & Baseline (`run1_gameplay_baseline` Modo Log ON / `run2_cpu_xray` limpo, Dojo `draws=4.551`)
+- **Engine detectada:** **IO Interactive Glacier Engine** — marcadores VFS `GAME:\XBox2_Def.str`, `GAME:\scenes\AllLevels`, `GAME:\scenes\frontend.WHD` e `.rdata` `ZRenderDevice`, `ZEngineDataBase`, `ZGeomBuffer`, `ZDirect3DDevice`.
+- **Baseline Dojo (720p nativo):** **`15,43 FPS`** limpo (`16,25 FPS` Modo Log ON), `GPU 48,7% @ 864–1025 MHz / 61 °C`, **`CPU Total = 407%`** (`Guest CPU 4: 101%`, `Guest CPU 5: 100%`, `Guest CPU 3: 80%`, `GPU Commands: 75%`, `Guest CPU 0: 16%`).
+- **`simpleperf` X-Ray (`bench/minininjas_diag/run2_cpu_xray/simpleperf_report.txt`):** **`63,18%` de TODOS os ciclos de CPU do processo** em 3 busy-spins:
+  - `sub_824FF470`: **`21,60%`** (`Guest CPU 5`) + **`21,36%`** (`Guest CPU 4`) = **`42,96%`** (pool paralelo de áudio/jobs Glacier em `IRQL 2`, XXH3 `332C6E3B17F75FBB`).
+  - `sub_82429858`: **`14,50%`** (`Guest CPU 3`, espera de sync/GPU, XXH3 `E0501BCDA04EF77D`).
+  - `sub_8243DBC0`: `5,72%` (`Guest CPU 3`).
+- **Anatomia GPU:** Glacier usa **predicated tiling 4× MSAA em 4 bandas verticais (`320×720 × 4 = 1280×720`)** com `26` resolves/fr (`26` UMA readbacks 0 KB não lidos) e `12–18` splits mid-frame (`submissions = 15,6–20,4/fr`).
+
+### 2. Progressão A/B & Descobertas Críticas (Galaxy A55 / Xclipse 530 RADV `02e4e41`)
+1. **`run3_shm8_resolves` (REJEITADO — tela preta):** `vulkan_direct_host_resolve_color_texture_only=true` + `resolve_copy_image=true` promoveu o alvo `1280×720` como `swapped-rb` e recusou os resolves parciais das 4 bandas `320×720` (`VkResolveNoStore: partial compute on swapped-rb`), gerando tela preta. **Regra Glacier:** manter apenas depth `texture_only=true` + `depth_copy_image=true` (`color_texture_only=false`, `resolve_copy_image=false`).
+2. **`run4_safe_shm_submit` (Modo Log ON):** `shm_unwatch_decay_frames=8`, `submit_on_primary_buffer_end=false`, `readback_resolve="none"`, `occlusion_query="fake"`, `spirv_vs_relaxed_math=1`, `spirv_texture_implicit_lod=true`, `vulkan_shading_rate=1`, `vulkan_direct_host_resolve_texture_only=true` → `splits 13,5–18,6 → 0,0`, `submissions 18,5 → 4,0`, `uma readbacks 26 → 0`, `16,25 → 17,22 FPS` (ainda CPU-bound em `402%`), visual 100% limpo.
+3. **`run5_cpu_spinpark_jit` → `run6_msaa1x_fp16` (Modo Log ON):** adicionando A64 JIT (`a64_unified_fpcr_ftz=true`, `a64_fast_vmx_estimates=true`, `LoopPromo 12b/10r`, `inline_leaf=64`) + `vulkan_msaa_single_sample_storage=true` + `vulkan_direct_host_resolve_depth_copy_image=true` + `spirv_ps_relaxed_precision=2`:
+   - Passes `320×720` caíram **`6,77 → 4,78 ms/fr` (`-29,4%` no mesmo clock; `-47,5%` ciclos vs `run5 @ 1300 MHz`)**.
+   - Resolves depth `320×720 kD24S8` caíram **`2,63 → 1,21 ms/fr` (`-54,0%` no mesmo clock; `-60%` ciclos vs `run5 @ 1300 MHz`)**.
+   - Clock da GPU recuou de **`1300 → 864–960 MHz` (`57–60 °C`)**.
+4. **Bisect de Estabilidade (`run7` / `run8` / `run10b` / `bisect_A` vs `bisect_B`) — Fix Definitivo:**
+   - Colocar `824FF470` em `spin_park_guest_functions` (sleep de até `500 µs` em `WaitGuestGpuProgress`) causava race intermitente na fila de jobs `0x4000DEB0` durante transições de menu (`Code fetch fault 0x3F800000/0x04000000` em `LR=824F9CB4` nas threads `XThread0010/11`, seguido de deadlock em `AudioSystem::UnregisterClient`), inclusive com os novos flags JIT desligados (`bisect_B`). `8243DBC0` também travava o teardown do Bink (`run7`).
+   - Removendo `824FF470` (`bisect_A`, `SpinPark` apenas em `82429858`): `0` crashes, `25,5–25,8 FPS` (CPU 4 e 5 ainda ocupavam 2 dos 4 Cortex-A78).
+   - **Solução definitiva (`xclipse_little_guest_cpu_mask = 48` = `0x30`, `xclipse_cpu_affinity.{h,cc}`, `guest_scheduler.cc`, `xthread.cc`):** roteia `Guest CPU 4` e `Guest CPU 5` para os núcleos **Cortex-A55 ociosos (`c0-3`)**, liberando os **4 Cortex-A78 (`c4-7`)** para `Guest CPU 0`, `Guest CPU 3`, `GPU Commands` e `GPU Submit` sem alterar o timing de spin das threads `XThread0010/11`!
+
+### 3. Tabela de Custo GPU — Mini Ninjas Dojo (`draws=4.551`, `resolves=26`, `splits=0`, 720p RADV) + Dificuldade (0–10)
+
+| Componente GPU | `run4` (`4× MSAA`, `~864 MHz`) | `run5` (`4× MSAA`, `1300 MHz`) | Final `run6` (`[ENG-GLC]` + `msaa1x`, `~960 MHz`) | Dificuldade (0–10) | Status / Nota |
+|---|---:|---:|---:|---:|---|
+| Passes `320×720` (4 bandas, ~4.524d) | 6,77 ms | 6,72 ms | **4,78 ms** (`-47,5%` ciclos vs `run5`) | **4** | **Otimizado** (`msaa_single_sample` + VRS `2×1` + FP16) |
+| Resolve color `320×720 k_8_8_8_8` (12×) | 8,89 ms | 7,08 ms | **7,16 ms** (~5,29 ms eq. @ 1300) | **8** | 4 bandas `swapped-rb` (não promove p/ `color_texture_only`) |
+| Resolve color `1280×720 k_8_8_8_8` (5×) | 3,82 ms | 3,42 ms | **3,67 ms** (~2,71 ms eq. @ 1300) | **7** | Destino composto das 4 bandas |
+| Resolve depth `320×720 kD24S8` (8×) | 2,63 ms | 2,22 ms | **1,21 ms** (**`-54%`**, `-60%` ciclos vs `run5`) | **3** | **Otimizado** (`texture_only` + `depth_copy_image` HTILE) |
+| Passes `1280×720` (4p) + `1280×368` (1p) | 2,81 ms | 2,49 ms | **2,68 ms** (~1,98 ms eq. @ 1300) | **5** | Pós-FX + HUD fullscreen |
+| `texload` + `texcopy k_DXT1` (`mips-only`) + `setup` | 1,52 ms | 1,77 ms | **1,68 ms** (`113–138` barreiras tex/fr) | **6** | Mips parciais DXT1 via CPU |
+| Resolve color `640×360 k_8_8_8_8` (1×) | 0,20 ms | 0,18 ms | **0,20 ms** | **3** | Custo residual |
+| **Total GPU Real (sem dupla contagem `misc`)** | **26,64 ms** | **23,88 ms @ 1300** | **`21,38 ms @ 960` (~15,8 ms eq. @ 1300)** | — | **Folga massiva de GPU (`-34%` ciclos; 30+ FPS travados)** |
+
+### 4. Validação Final OOBE (`run11_final_oobe_littlemask`, `breakdown=false`, SEM `.toml`) + Regressão GOW1
+- **Mini Ninjas (`534307E4`, `[ENG-GLC]` autodetectado via `vfs:GAME:\XBox2_Def.str`, ZERO `.toml`):**
+  - **Estabilidade:** **`3/3` boots consecutivos limpos** (`bisect_A` + `run11 boot1` + `run11 boot2`, **`0` crashes**, **`0` deadlocks**).
+  - **Dojo (`sample_dojo`, 22,0 s):** **`29,71 FPS` médios** (`+655 frames`, 4 janelas consecutivas `148/148/148/148` = cap exato de 30 FPS; era `15,43 FPS` = **`+92,5%`**), **`GPU 77,4% @ 960 MHz` (pico `82%`)**, **`48–55 °C` (`53 °C` médio)**, visual 100% limpo (`02_oobe_dojo_end.png`).
+  - **Movimento + câmera janela/porta (`sample_outdoor`, 17,3 s):** **`45,82 FPS` médios** (`+794 frames`, picos `49,8 FPS` / `16,8 ms`, `03–05_outdoor*.png`), visual 100% limpo.
+- **Regressão Gears of War 1 (`4D5307D5`, `bench/gow1_regression_overnight`, `4D5307D5.config.toml` preservado):**
+  - `[ENG-UE3]` + novos quirks A64 JIT (`a64_unified_fpcr_ftz`, `a64_fast_vmx_estimates`, `LoopPromo 12b/10r`, `inline_leaf=64`) + `Black Shading Fix` + `SpinPark 8222F460` ativos.
+  - **`30,65 FPS` médios** (`samples=148/148/149/147/149`, `GPU 89,6% @ 1300 MHz`, `62–65 °C`), visual 100% limpo (`01_gow1_menu.png`, `02_gow1_end.png`).
+
+
+

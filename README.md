@@ -74,15 +74,17 @@ Mesma cena exata (**Gears of War 1 — Ato 1, saída da cela**), **720p nativo**
 
 ## Jogos Testados (720p nativo)
 
-Medições reais no **Galaxy A55 5G (Exynos 1480 / Xclipse 530 / Mesa RADV v1.9.5)**:
+Medições reais no **Galaxy A55 5G (Exynos 1480 / Xclipse 530 / Mesa RADV)** — detalhes completos e critérios em [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md):
 
-| Jogo | Title ID | Engine | FPS Real | GPU / Temp | Evolução no XeniaXclipse |
-|---|---|---|---:|---:|---|
-| **Gears of War 1** | `4D5307D5` | Unreal Engine 3 | **29.54 avg** (Ato 1, cap 30) | `82.1% @ 1300 MHz` • `67 °C` | `~22` → `29.54 FPS`; ciclos CPU `-39,2%`; sombras pretas corrigidas |
-| **NFS: Most Wanted (2005)** | `454107D9` | EA Render | **32.95 avg** (picos `35.5` na pista) | `100% @ 1300 MHz` • `66–71 °C` | `6–8 FPS` (garagem c/ R2SS IMR) → `31.1–32.95 FPS` na corrida |
-| **Portal: Still Alive** (GOD) | `58410960` | Source Engine | **29.9 HUD** (`24.96 avg` c/ loading) | `73% @ 648 MHz` • `52 °C` | Boot GOD→Menu 3D: `1/6` → `5/5` (`100%`) estável |
-| **The Sims 3** | `454108E2` | EAGL | **60** mapa / **30** casa / **18.6** vizinhança | `75% @ 648 MHz` • `56 °C` | Barreiras de textura na vizinhança: `67.2 → 0.0 / frame` (`-100%`) |
-| **Resident Evil: Revelations** | `43430833` | MT Framework (`[ENG-MTF]`) | **30.0 travados** (título, deck parado e andando) | `83–87% @ 960–1152 MHz` • `54 °C` | Título `24.9 → 30.0 FPS`; resolves `-41%` (`vkCmdCopyImage` R↔B + DCC); GPU `68 °C @ 100% → 54 °C @ 86%` (`-14 °C`) |
+| Jogo | Title ID | Engine | Perf. | Suporte | FPS Real | GPU / Temp | Evolução no XeniaXclipse |
+|---|---|---|---:|---:|---:|---:|---|
+| **Resident Evil: Revelations** | `43430833` | MT Framework (`[ENG-MTF]`) | **9.5/10** | **4.8/5** | **30.0 travados** (título, deck parado e andando) | `83–87% @ 960–1152 MHz` • `54 °C` | Título `24.9 → 30.0 FPS`; resolves `-41%` (`vkCmdCopyImage` R↔B + DCC); GPU `68 °C → 54 °C` (`-14 °C`) |
+| **Gears of War 1** | `4D5307D5` | Unreal Engine 3 (`[ENG-UE3]`) | **9.0/10** | **4.5/5** | **29.54 avg** Ato 1 / **30.65** menu (cap 30) | `82–90% @ 1300 MHz` • `62–67 °C` | `~22` → `29.54 FPS`; ciclos CPU `-39,2%`; sombras pretas corrigidas automaticamente |
+| **Mini Ninjas** | `534307E4` | Glacier Engine (`[ENG-GLC]`) | **9.5/10** | **4.5/5** | **29.71 avg** Dojo / **45.82 avg** movimento | `77.4% @ 960 MHz` • `48–56 °C` | `[ENG-GLC]` autodetectado (`GAME:\XBox2_Def.str`); `15.4 → 29.7 FPS` (`+92,5%`), `3/3` boots limpos, `Little mask` CPUs 4/5 + depth HTILE |
+| **Portal: Still Alive** (GOD) | `58410960` | Source Engine (`[ENG-SRC]`) | **9.0/10** | **4.5/5** | **29.9 HUD** (`24.96 avg` c/ loading) | `73% @ 648 MHz` • `52 °C` | Boot GOD→Menu 3D: `1/6` → `5/5` (`100%`) estável |
+| **Borderlands GOTY** | `545407E7` | Unreal Engine 3 (`[ENG-UE3]`) | **8.5/10** | **4.5/5** | **28.33 avg** Fyrestone (picos **28.60**) | `85.7% @ 1300 MHz` • `61–65 °C` | `20–24 FPS` c/ deadlocks → `28.33 FPS` (`0` freezes); A64 FPCR FTZ + I-cache `-16,5%` + `kD24S8` HTILE + VRS `2×2` (`-10 °C`) |
+| **NFS: Most Wanted (2005)** | `454107D9` | EA Render | **7.5/10** | **4.5/5** | **32.95 avg** (picos `35.5` na pista) | `100% @ 1300 MHz` • `66–71 °C` | `6–8 FPS` (garagem c/ R2SS IMR) → `31.1–32.95 FPS` na corrida (`51.3` garagem) |
+| **The Sims 3** | `454108E2` | EAGL | **6.5/10** | **4.0/5** | **60** mapa / **30** casa / **18.6** vizinhança | `75% @ 648 MHz` • `56 °C` | Barreiras de textura na vizinhança: `67.2 → 0.0 / frame` (`-100%`) |
 
 ### Correção Automática de Sombras (Gears of War 1)
 
@@ -101,11 +103,11 @@ O APK já embute **503 patches** e ativa automaticamente o patch oficial **Black
 ## Principais Recursos
 
 - **Driver RADV automatizado:** catálogo integrado ligado ao GitHub **`JimVulkan/radv-xclipse`**, importação de `.zip` local com validação ELF64/SHA-256, probe Vulkan em processo isolado (`:driver_probe`), limpeza automática de cache de shader na troca de driver e **BootCanary** com rollback apenas em crash real.
-- **Hierarquia automática de 4 camadas com código por engine:** `Global RADV (10 defaults exatos)` → `Perfil da Engine` (detecção automática `.xex`/VFS com códigos dedicados `[ENG-SRC]`, `[ENG-UE3]`, `[ENG-MTF]`, `[ENG-XNA]`, `[ENG-UNI]`, `[ENG-CRY]`, `[ENG-RAGE]` e suporte a quirks condicionados a RADV) → `Quirks por Title ID` → `Config do Usuário` (sempre vence).
-- **Otimizações de GPU para Xclipse (RDNA2):** resolves diretos `format_alias` bit-exato, `depth_owned_rects`, resolves `texture_only` (color/depth), **`vkCmdCopyImage` direto para resolves 1× color com swizzle R↔B em hardware (`VkComponentMapping`) e preservação de DCC RDNA2 desde o Frame 0**, **VRS `2×1` seletivo para passes 1× 3D** (mantendo UI/HUD/pós-FX em `1×1`), FP16 seletivo com guarda de dataflow em pixel shaders (`spirv_ps_relaxed_precision`), upload `load_to_image` direto para `BC1–BC5`, `k_8` (8bpb) e `RGBA32F` (128bpb), fast-path no `RenderTargetCache`, `shm_coalesce_stop_at_texture_watch` e `shm_hoist_unused_in_submission` (`-64,6%` quebras de pass no NFS MW).
-- **Otimizações de CPU/JIT ARM64 (`Mordidas 1–7`):** afinidade Big/Little (`Guest CPU 0..5` nos Cortex-A78, `I/O` e compilação de pipelines nos Cortex-A55), rastreio preciso de clobber de GPRs voláteis (`-83%` a `-97%` spills), atomics LSE (`casal`/`ldaddal`), remoção de `CONTEXT_BARRIER` redundante antes de branches (`0 → 3.500+` loops promovidos), `SpinPark` em busy-waits D3D, peepholes A64, fast paths VMX128 FP de 1 instrução, mutex TTAS+`tpidr_el0`, relógio `cntvct_el0`, correção de vazamento de 40 MiB no XMA e `vulkan_memoize_system_constants`.
+- **Hierarquia automática de 4 camadas com detecção padrão de engine (`4 > 3 > 2 > 1`):** imposta formalmente por `QuirkLayerPrecedence` em qualquer ordem de carregamento (`Global RADV [10 defaults exatos]` → `Perfil da Engine` autodetectado por padrão via `.xex`/VFS/PE com códigos `[ENG-SRC]`, `[ENG-UE3]`, `[ENG-MTF]`, `[ENG-GLC]`, `[ENG-XNA]`, `[ENG-UNI]`, `[ENG-CRY]`, `[ENG-RAGE]` → `Quirks por Title ID` sobrescrevendo a engine quando há exceção → `Config do Usuário` sempre vencendo tudo).
+- **Otimizações de GPU para Xclipse (RDNA2):** resolves diretos `format_alias` bit-exato, `depth_owned_rects`, resolves `texture_only` (color/depth), **`vkCmdCopyImage` direto para resolves 1× color com swizzle R↔B (`VkComponentMapping`) e depth `kD24S8 ↔ k_24_8` preservando DCC/HTILE em RDNA2**, **VRS `2×1`/`2×2` seletivo para passes 1× 3D** (mantendo UI/HUD/cel-outlines em `1×1`), FP16 seletivo com guarda de dataflow em pixel shaders (`spirv_ps_relaxed_precision`), upload `load_to_image` direto para `BC1–BC5`, `k_8` (8bpb) e `RGBA32F` (128bpb), fast-path no `RenderTargetCache`, `shm_coalesce_stop_at_texture_watch` e `shm_hoist_unused_in_submission` (`-64,6%` quebras de pass no NFS MW).
+- **Otimizações de CPU/JIT ARM64:** afinidade Big/Little (`Guest CPU 0..5` nos Cortex-A78 + `xclipse_little_guest_cpu_mask` para isolar workers auxiliares girando em spin nos Cortex-A55 ociosos; `I/O` e compilação de pipelines nos Cortex-A55), `a64_unified_fpcr_ftz` (elimina `msr FPCR` serializantes), `EmitIndirectionJumpHelper()` compactando stubs de chamada (`-16,5%` misses de L1 I-cache no Borderlands), promoção de loops expandida (`12` blocos / `10` regs / `8` VECs), rastreio preciso de clobber de GPRs voláteis (`-83%` a `-97%` spills), atomics LSE (`casal`/`ldaddal`), remoção de `CONTEXT_BARRIER` redundante antes de branches (`0 → 3.500+` loops promovidos), `SpinPark` em busy-waits D3D, peepholes A64, fast paths VMX128 FP, mutex TTAS+`tpidr_el0`, relógio `cntvct_el0`, correção de vazamento de 40 MiB no XMA e `vulkan_memoize_system_constants`.
 - **Modo Log (Diagnóstico em 1 toque):** toggle em **Ajustes → Diagnóstico** que ativa profiling detalhado via CLI (sem sujar o `.toml`), grava telemetria 1 Hz de GPU + uso de CPU por thread (`/proc/self/task/*/stat`) + clocks Big/Little, exibe pill `● LOG` no HUD e exporta um pacote `.zip` pronto para compartilhar (`00_README_REPORT.txt`, telemetria, `xe.log`, configs e logcat).
-- **UI leve em Material 3:** 3 abas (`Jogos`, `Drivers`, `Ajustes`), presets prontos (`Padrão Xclipse`, `Agressivo / Max FPS`, `Econômico 0.75x / 30 FPS`, `Alta Precisão`), menu rápido in-game sem ANR, diálogos nativos do Xbox 360 (teclado virtual, MessageBox, troca de disco), controles virtuais estilo Xendroid+ com **auto-hide quando um gamepad físico é conectado** e suporte a `PAL-50`.
+- **UI leve em Material 3:** 3 abas (`Jogos`, `Drivers`, `Ajustes`) com `SettingsSnapshot` imutável e cache em memória (atualização instantânea de toggles/chips/sliders sem precisar girar a tela + sincronização automática de edições do processo `:emu`), presets prontos (`Padrão Xclipse`, `Agressivo / Max FPS`, `Econômico 0.75x / 30 FPS`, `Alta Precisão`), menu rápido in-game sem ANR, diálogos nativos do Xbox 360 (teclado virtual, MessageBox, troca de disco), controles virtuais estilo Xendroid+ com **auto-hide quando um gamepad físico é conectado** e suporte a `PAL-50`.
 - **503 patches embutidos** no APK (override por arquivos locais em `compose/patches/`).
 
 ---
@@ -148,6 +150,7 @@ O APK gerado sai em `app/build/outputs/apk/release/app-release.apk`.
 
 ## Documentação Técnica
 
+- [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) — lista de compatibilidade (`0–10` performance, `0–5` suporte) e perfis de engine
 - [`docs/RELEASE_0_1_BENCHMARK_REPORT.md`](docs/RELEASE_0_1_BENCHMARK_REPORT.md) — relatório completo H2H + evolução antes/depois
 - [`docs/CODEBASE_MAP.md`](docs/CODEBASE_MAP.md) — arquitetura, módulos e pontes JNI
 - [`docs/GPU_OPTIMIZATION_LOG.md`](docs/GPU_OPTIMIZATION_LOG.md) — diário cronológico de medições GPU
