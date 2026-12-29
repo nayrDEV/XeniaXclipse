@@ -2,24 +2,39 @@ package com.xeniaxclipse.emu.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -43,7 +60,6 @@ import com.xeniaxclipse.emu.core.StoragePermissions
 import com.xeniaxclipse.emu.core.XeniaXclipseApp
 import com.xeniaxclipse.emu.driver.DriverProbeActivity
 import com.xeniaxclipse.emu.library.GameEntry
-import com.xeniaxclipse.emu.library.GameFormat
 import com.xeniaxclipse.emu.ui.drivers.DriversScreen
 import com.xeniaxclipse.emu.ui.emulation.EmulationActivity
 import com.xeniaxclipse.emu.ui.library.LibraryScreen
@@ -145,6 +161,13 @@ private fun MainShell(
     val statusMessage by viewModel.statusMessage.collectAsState()
     val diagnosticLogsStatus by viewModel.diagnosticLogsStatus.collectAsState()
     val isExportingLogs by viewModel.isExportingLogs.collectAsState()
+    val appUpdateResult by viewModel.appUpdateResult.collectAsState()
+    val isCheckingAppUpdate by viewModel.isCheckingAppUpdate.collectAsState()
+    val appUpdateDownloadProgress by viewModel.appUpdateDownloadProgress.collectAsState()
+    val dismissedUpdateTag by viewModel.dismissedUpdateTag.collectAsState()
+    val vaultStatus by viewModel.vaultStatus.collectAsState()
+    val isBackupBusy by viewModel.isBackupBusy.collectAsState()
+    val dismissedRestoreBanner by viewModel.dismissedRestoreBanner.collectAsState()
 
     val legacyPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -153,6 +176,7 @@ private fun MainShell(
         if (hasStoragePerm) {
             viewModel.refreshLocalDriverZips()
             viewModel.rescanLibrary()
+            viewModel.syncBackupVault()
         }
     }
 
@@ -163,6 +187,7 @@ private fun MainShell(
         if (hasStoragePerm) {
             viewModel.refreshLocalDriverZips()
             viewModel.rescanLibrary()
+            viewModel.syncBackupVault()
         }
     }
 
@@ -171,6 +196,14 @@ private fun MainShell(
     ) { uri ->
         if (uri != null) {
             viewModel.importLocalZipUri(uri)
+        }
+    }
+
+    val backupPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupUri(uri)
         }
     }
 
@@ -191,6 +224,7 @@ private fun MainShell(
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.syncExternalConfigChanges()
                 viewModel.refreshDiagnosticLogsStatus()
+                viewModel.syncBackupVault()
                 val nowGranted = hasAllFilesPermission()
                 if (nowGranted != hasStoragePerm) {
                     hasStoragePerm = nowGranted
@@ -212,9 +246,22 @@ private fun MainShell(
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val availableUpdate = appUpdateResult?.takeIf { it.hasUpdate }?.latestRelease
+        ?.takeIf { it.tagName != dismissedUpdateTag }
+
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("XeniaXclipse") })
+            TopAppBar(
+                title = { Text("XeniaXclipse") },
+                actions = {
+                    Text(
+                        text = "v${viewModel.appVersionName.substringBefore('-')}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 16.dp),
+                    )
+                },
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
@@ -240,90 +287,258 @@ private fun MainShell(
             }
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            when (selectedTab) {
-                0 -> LibraryScreen(
-                    games = games,
-                    folders = folders,
-                    isScanning = isScanning,
-                    hasStoragePermission = hasStoragePerm,
-                    configRevision = configRevision,
-                    onRequestStoragePermission = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            allFilesLauncher.launch(StoragePermissions.createAllFilesAccessIntent(context))
-                        } else {
-                            legacyPermLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                )
-                            )
-                        }
-                    },
-                    onRescan = viewModel::rescanLibrary,
-                    onAddFolder = viewModel::addGameFolder,
-                    onLaunchGame = onLaunchGame,
-                    getGameSettingsSnapshot = { specs, titleId -> viewModel.settingsSnapshot(specs, titleId) },
-                    onUpdateGameSetting = { spec, v, titleId -> viewModel.updateSetting(spec, v, titleId) },
-                    onClearGameOverride = { spec, titleId -> viewModel.clearGameOverride(spec, titleId) },
-                    onClearAllGameOverrides = { titleId -> viewModel.clearAllGameOverrides(titleId) },
-                )
-                1 -> DriversScreen(
-                    deviceSummary = viewModel.deviceSummary,
-                    activeDriverPath = activeDriverPath,
-                    installedDrivers = installedDrivers,
-                    remoteReleases = remoteReleases,
-                    localZipFiles = localDriverZips,
-                    rollbackNotice = rollbackNotice,
-                    isRefreshingCatalog = isRefreshingCatalog,
-                    downloadProgress = downloadProgress,
-                    onDismissRollback = viewModel::dismissRollbackNotice,
-                    onUseSystemDriver = viewModel::useSystemDriver,
-                    onPickLocalZip = {
-                        zipPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                    },
-                    onImportLocalZipFile = viewModel::importLocalZipFile,
-                    onRefreshGitHub = viewModel::refreshGitHubDrivers,
-                    onDownloadRelease = viewModel::downloadAndInstallRelease,
-                    onProbeDriver = { driver ->
-                        probeLauncher.launch(DriverProbeActivity.createIntent(context, driver))
-                    },
-                    onActivateDriver = viewModel::activateDriver,
-                    onDeleteDriver = viewModel::deleteDriver,
-                )
-                else -> {
-                    val globalSnapshot = remember(configRevision) {
-                        viewModel.settingsSnapshot(SettingRegistry.all)
-                    }
-                    SettingsScreen(
-                        settingsSnapshot = globalSnapshot,
-                        onUpdateSetting = { spec, v -> viewModel.updateSetting(spec, v) },
-                        onApplyPreset = { preset -> viewModel.applyPreset(preset) },
-                        onResetDefaults = viewModel::resetGlobalDefaults,
-                        diagnosticLogsStatus = diagnosticLogsStatus,
-                        isExportingLogs = isExportingLogs,
-                        onExportDiagnosticLogs = {
-                            viewModel.exportDiagnosticLogs { zipFile ->
-                                runCatching {
-                                    val uri = FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        zipFile,
-                                    )
-                                    val share = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/zip"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        putExtra(Intent.EXTRA_SUBJECT, "XeniaXclipse Modo Log — ${zipFile.name}")
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        Column(modifier = Modifier.padding(innerPadding)) {
+            if (availableUpdate != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Nova atualização no GitHub: ${availableUpdate.tagName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Seus saves e configs são salvos automaticamente antes de atualizar.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    if (availableUpdate.hasApkAsset) {
+                                        viewModel.downloadAppUpdate(availableUpdate) { apk ->
+                                            launchApkInstaller(context, apk) { msg ->
+                                                viewModel.showStatusMessage(msg)
+                                            }
+                                        }
+                                    } else {
+                                        openUrl(context, availableUpdate.htmlUrl)
                                     }
-                                    context.startActivity(Intent.createChooser(share, "Enviar logs do XeniaXclipse"))
-                                }
+                                },
+                                enabled = appUpdateDownloadProgress == null,
+                            ) {
+                                Text(
+                                    if (appUpdateDownloadProgress != null) {
+                                        "Baixando ${(appUpdateDownloadProgress!! * 100).toInt()}%"
+                                    } else {
+                                        "Atualizar"
+                                    }
+                                )
+                            }
+                            TextButton(onClick = { viewModel.dismissUpdateBanner(availableUpdate.tagName) }) {
+                                Text("Depois")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (vaultStatus.needsAutoRestoreOffer && !dismissedRestoreBanner) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Backup externo encontrado!",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Encontramos seus dados salvos (${vaultStatus.latestExternalSummary}). Deseja restaurar agora?",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = viewModel::restoreLatestExternalBackup,
+                                enabled = !isBackupBusy,
+                            ) {
+                                Text(if (isBackupBusy) "Restaurando..." else "Restaurar Agora")
+                            }
+                            OutlinedButton(onClick = viewModel::dismissRestoreBanner) {
+                                Text("Ignorar")
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                    0 -> LibraryScreen(
+                        games = games,
+                        folders = folders,
+                        isScanning = isScanning,
+                        hasStoragePermission = hasStoragePerm,
+                        configRevision = configRevision,
+                        onRequestStoragePermission = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                allFilesLauncher.launch(StoragePermissions.createAllFilesAccessIntent(context))
+                            } else {
+                                legacyPermLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                    )
+                                )
                             }
                         },
-                        onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
+                        onRescan = viewModel::rescanLibrary,
+                        onAddFolder = viewModel::addGameFolder,
+                        onLaunchGame = onLaunchGame,
+                        getGameSettingsSnapshot = { specs, titleId -> viewModel.settingsSnapshot(specs, titleId) },
+                        onUpdateGameSetting = { spec, v, titleId -> viewModel.updateSetting(spec, v, titleId) },
+                        onClearGameOverride = { spec, titleId -> viewModel.clearGameOverride(spec, titleId) },
+                        onClearAllGameOverrides = { titleId -> viewModel.clearAllGameOverrides(titleId) },
                     )
+                    1 -> DriversScreen(
+                        deviceSummary = viewModel.deviceSummary,
+                        activeDriverPath = activeDriverPath,
+                        installedDrivers = installedDrivers,
+                        remoteReleases = remoteReleases,
+                        localZipFiles = localDriverZips,
+                        rollbackNotice = rollbackNotice,
+                        isRefreshingCatalog = isRefreshingCatalog,
+                        downloadProgress = downloadProgress,
+                        onDismissRollback = viewModel::dismissRollbackNotice,
+                        onUseSystemDriver = viewModel::useSystemDriver,
+                        onPickLocalZip = {
+                            zipPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        },
+                        onImportLocalZipFile = viewModel::importLocalZipFile,
+                        onRefreshGitHub = viewModel::refreshGitHubDrivers,
+                        onDownloadRelease = viewModel::downloadAndInstallRelease,
+                        onProbeDriver = { driver ->
+                            probeLauncher.launch(DriverProbeActivity.createIntent(context, driver))
+                        },
+                        onActivateDriver = viewModel::activateDriver,
+                        onDeleteDriver = viewModel::deleteDriver,
+                    )
+                    else -> {
+                        val globalSnapshot = remember(configRevision) {
+                            viewModel.settingsSnapshot(SettingRegistry.all)
+                        }
+                        SettingsScreen(
+                            settingsSnapshot = globalSnapshot,
+                            onUpdateSetting = { spec, v -> viewModel.updateSetting(spec, v) },
+                            onApplyPreset = { preset -> viewModel.applyPreset(preset) },
+                            onResetDefaults = viewModel::resetGlobalDefaults,
+                            appVersionName = viewModel.appVersionName,
+                            appUpdateResult = appUpdateResult,
+                            isCheckingAppUpdate = isCheckingAppUpdate,
+                            appUpdateDownloadProgress = appUpdateDownloadProgress,
+                            onCheckAppUpdate = { viewModel.checkForAppUpdate(silent = false) },
+                            onDownloadAppUpdate = { release ->
+                                viewModel.downloadAppUpdate(release) { apk ->
+                                    launchApkInstaller(context, apk) { msg ->
+                                        viewModel.showStatusMessage(msg)
+                                    }
+                                }
+                            },
+                            onOpenReleasesPage = { url -> openUrl(context, url) },
+                            vaultStatus = vaultStatus,
+                            isBackupBusy = isBackupBusy,
+                            onExportFullBackup = {
+                                viewModel.exportFullBackup { zipFile ->
+                                    shareZipFile(
+                                        context = context,
+                                        zipFile = zipFile,
+                                        subject = "XeniaXclipse Backup — ${zipFile.name}",
+                                        chooserTitle = "Exportar saves, profiles e configs",
+                                    )
+                                }
+                            },
+                            onImportFullBackup = {
+                                backupPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                            },
+                            onCreateBackupSnapshotNow = viewModel::createBackupSnapshotNow,
+                            onRestoreLatestExternalBackup = viewModel::restoreLatestExternalBackup,
+                            diagnosticLogsStatus = diagnosticLogsStatus,
+                            isExportingLogs = isExportingLogs,
+                            onExportDiagnosticLogs = {
+                                viewModel.exportDiagnosticLogs { zipFile ->
+                                    shareZipFile(
+                                        context = context,
+                                        zipFile = zipFile,
+                                        subject = "XeniaXclipse Modo Log — ${zipFile.name}",
+                                        chooserTitle = "Enviar logs do XeniaXclipse",
+                                    )
+                                }
+                            },
+                            onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+private fun shareZipFile(
+    context: Context,
+    zipFile: File,
+    subject: String,
+    chooserTitle: String,
+) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            zipFile,
+        )
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(share, chooserTitle))
+    }
+}
+
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+}
+
+private fun launchApkInstaller(
+    context: Context,
+    apkFile: File,
+    onFeedback: (String) -> Unit,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        onFeedback("Autorize 'Instalar apps desconhecidos' para concluir a atualização.")
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+        return
+    }
+    runCatching {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile,
+        )
+        val install = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(install)
+    }.onFailure { err ->
+        onFeedback("Não foi possível abrir o instalador: ${err.message}")
     }
 }

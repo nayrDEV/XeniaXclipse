@@ -98,6 +98,16 @@ class ConfigRepository(
         }
     }
 
+    /**
+     * Drops all cached TOML documents and bumps [revision], used after restoring a backup.
+     */
+    fun reloadAllFromDisk() {
+        synchronized(lock) {
+            docCache.clear()
+            _revision.value += 1L
+        }
+    }
+
     fun getValue(spec: SettingSpec<*>, titleId: String? = null): Any {
         synchronized(lock) {
             if (!titleId.isNullOrBlank() && spec.perGameAllowed) {

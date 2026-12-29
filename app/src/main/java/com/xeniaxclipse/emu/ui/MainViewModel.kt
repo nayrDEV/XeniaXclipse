@@ -2,8 +2,10 @@ package com.xeniaxclipse.emu.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.xeniaxclipse.emu.backup.VaultStatus
 import com.xeniaxclipse.emu.config.ConfigPreset
 import com.xeniaxclipse.emu.config.SettingSpec
 import com.xeniaxclipse.emu.config.SettingsSnapshot
@@ -15,6 +17,9 @@ import com.xeniaxclipse.emu.driver.RemoteDriverRelease
 import com.xeniaxclipse.emu.emulation.DiagnosticLogExporter
 import com.xeniaxclipse.emu.emulation.DiagnosticLogsStatus
 import com.xeniaxclipse.emu.library.GameEntry
+import com.xeniaxclipse.emu.update.AppReleaseInfo
+import com.xeniaxclipse.emu.update.AppUpdateCheckResult
+import com.xeniaxclipse.emu.update.GitHubAppUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +37,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val configRepo = container.configRepository
     private val driverRepo = container.driverRepository
     private val libraryRepo = container.gameLibraryRepository
+    private val backupVault = container.backupVaultManager
+
+    val appVersionName: String = runCatching {
+        app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("0.3.0-xclipse").ifBlank { "0.3.0-xclipse" }
+
+    val appVersionCode: Long = runCatching {
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }.getOrDefault(3L)
 
     val games: StateFlow<List<GameEntry>> = libraryRepo.games
     val folders: StateFlow<List<String>> = libraryRepo.folders
@@ -64,14 +79,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _isExportingLogs = MutableStateFlow(false)
     val isExportingLogs: StateFlow<Boolean> = _isExportingLogs.asStateFlow()
 
+    private val _appUpdateResult = MutableStateFlow<AppUpdateCheckResult?>(null)
+    val appUpdateResult: StateFlow<AppUpdateCheckResult?> = _appUpdateResult.asStateFlow()
+
+    private val _isCheckingAppUpdate = MutableStateFlow(false)
+    val isCheckingAppUpdate: StateFlow<Boolean> = _isCheckingAppUpdate.asStateFlow()
+
+    private val _appUpdateDownloadProgress = MutableStateFlow<Float?>(null)
+    val appUpdateDownloadProgress: StateFlow<Float?> = _appUpdateDownloadProgress.asStateFlow()
+
+    private val _dismissedUpdateTag = MutableStateFlow<String?>(null)
+    val dismissedUpdateTag: StateFlow<String?> = _dismissedUpdateTag.asStateFlow()
+
+    private val _vaultStatus = MutableStateFlow(VaultStatus())
+    val vaultStatus: StateFlow<VaultStatus> = _vaultStatus.asStateFlow()
+
+    private val _isBackupBusy = MutableStateFlow(false)
+    val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
+    private val _dismissedRestoreBanner = MutableStateFlow(false)
+    val dismissedRestoreBanner: StateFlow<Boolean> = _dismissedRestoreBanner.asStateFlow()
+
     private val diagnosticExporter: DiagnosticLogExporter by lazy {
-        val appVer = runCatching {
-            app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
-        }.getOrDefault("0.1.0")
         DiagnosticLogExporter(
             configRepository = configRepo,
             deviceSummary = deviceSummary,
-            appVersion = appVer,
+            appVersion = appVersionName,
             activeDriverLabel = {
                 driverRepo.activeInstalledDriver()?.let { "${it.displayName} (${it.sha256.take(12)})" }
                     ?: "System Vulkan"
@@ -94,10 +127,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         rescanLibrary()
         refreshGitHubDrivers()
         refreshDiagnosticLogsStatus()
+        syncBackupVault()
+        checkForAppUpdate(silent = true)
     }
 
     fun clearStatusMessage() {
         _statusMessage.value = null
+    }
+
+    fun showStatusMessage(message: String) {
+        _statusMessage.value = message
     }
 
     fun refreshLocalDriverZips() {
@@ -286,5 +325,186 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 "Nenhum log encontrado para limpar."
             }
         }
+    }
+
+    // --- GitHub App Auto-Updater ---
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_isCheckingAppUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingAppUpdate.value = true
+            val cacheDir = File(getApplication<Application>().cacheDir, "app_updates")
+            val result = withContext(Dispatchers.IO) {
+                GitHubAppUpdater.checkForUpdate(currentVersion = appVersionName, cacheDir = cacheDir)
+            }
+            _isCheckingAppUpdate.value = false
+            result.onSuccess { info ->
+                _appUpdateResult.value = info
+                if (!silent) {
+                    _statusMessage.value = if (info.hasUpdate && info.latestRelease != null) {
+                        "Nova versão disponível: ${info.latestRelease.tagName}"
+                    } else {
+                        "Você já está na versão mais recente ($appVersionName)."
+                    }
+                }
+            }.onFailure { err ->
+                if (!silent) {
+                    _statusMessage.value = "Falha ao verificar atualizações: ${err.message}"
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateBanner(tagName: String) {
+        _dismissedUpdateTag.value = tagName
+    }
+
+    fun downloadAppUpdate(release: AppReleaseInfo, onApkReady: (File) -> Unit) {
+        if (_appUpdateDownloadProgress.value != null) return
+        viewModelScope.launch {
+            _appUpdateDownloadProgress.value = 0f
+            // Always take a redundant safety snapshot of saves/configs before updating.
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    backupVault.createManualSnapshot(
+                        appVersion = appVersionName,
+                        appVersionCode = appVersionCode,
+                        reason = "pre_update_${release.tagName}",
+                    )
+                }
+                _vaultStatus.value = backupVault.inspectStatus()
+            }
+
+            val destDir = File(getApplication<Application>().cacheDir, "updates")
+            val result = withContext(Dispatchers.IO) {
+                GitHubAppUpdater.downloadApk(release, destDir) { p ->
+                    _appUpdateDownloadProgress.value = p
+                }
+            }
+            _appUpdateDownloadProgress.value = null
+            result.onSuccess { apk ->
+                _statusMessage.value = "Backup salvo e APK ${release.tagName} pronto para instalar."
+                onApkReady(apk)
+            }.onFailure { err ->
+                _statusMessage.value = "Falha ao baixar atualização: ${err.message}"
+            }
+        }
+    }
+
+    // --- Redundant Saves, Profiles & Configs Vault ---
+
+    fun syncBackupVault() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _vaultStatus.value = runCatching {
+                backupVault.syncAutomaticVault(appVersionName, appVersionCode)
+            }.getOrElse { backupVault.inspectStatus() }
+        }
+    }
+
+    fun createBackupSnapshotNow() {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    backupVault.createManualSnapshot(appVersionName, appVersionCode, reason = "manual")
+                }
+            }
+            _vaultStatus.value = withContext(Dispatchers.IO) { backupVault.inspectStatus() }
+            _isBackupBusy.value = false
+            result.onSuccess { res ->
+                val kb = res.sizeBytes / 1024.0
+                val mirrorNote = if (res.externalMirrorFile != null) " + cópia externa OK" else " (interno)"
+                _statusMessage.value = String.format(
+                    Locale.US,
+                    "Snapshot salvo: %d arquivo(s), %.1f KB%s",
+                    res.manifest.files.size,
+                    kb,
+                    mirrorNote,
+                )
+            }.onFailure { err ->
+                _statusMessage.value = "Backup não criado: ${err.message}"
+            }
+        }
+    }
+
+    fun exportFullBackup(onZipReady: (File) -> Unit) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    backupVault.exportFullBackup(appVersionName, appVersionCode)
+                }
+            }
+            _vaultStatus.value = withContext(Dispatchers.IO) { backupVault.inspectStatus() }
+            _isBackupBusy.value = false
+            result.onSuccess { exported ->
+                val kb = exported.sizeBytes / 1024.0
+                val mirrorHint = if (exported.externalMirrorFile != null) {
+                    " (cópia em Documents/XeniaXclipse/Backups)"
+                } else {
+                    ""
+                }
+                _statusMessage.value = String.format(
+                    Locale.US,
+                    "Backup pronto: %s (%.1f KB, %d arquivo(s))%s",
+                    exported.zipFile.name,
+                    kb,
+                    exported.manifest.files.size,
+                    mirrorHint,
+                )
+                onZipReady(exported.zipFile)
+            }.onFailure { err ->
+                _statusMessage.value = "Falha ao exportar backup: ${err.message}"
+            }
+        }
+    }
+
+    fun importBackupUri(uri: Uri) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: error("Não foi possível abrir o arquivo selecionado.")
+                    stream.use { input ->
+                        backupVault.restoreFromInputStream(input, appVersionName, appVersionCode)
+                    }
+                }
+            }
+            finalizeRestore(result)
+        }
+    }
+
+    fun restoreLatestExternalBackup() {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    backupVault.restoreLatestExternalBackup(appVersionName, appVersionCode)
+                }
+            }
+            finalizeRestore(result)
+        }
+    }
+
+    fun dismissRestoreBanner() {
+        _dismissedRestoreBanner.value = true
+    }
+
+    private suspend fun finalizeRestore(result: Result<com.xeniaxclipse.emu.backup.BackupRestoreResult>) {
+        result.onSuccess { restored ->
+            configRepo.reloadAllFromDisk()
+            libraryRepo.reloadFromDisk()
+            _dismissedRestoreBanner.value = true
+            _statusMessage.value = "Restaurados ${restored.restoredFileCount} arquivo(s) com integridade SHA-256 verificada!"
+        }.onFailure { err ->
+            _statusMessage.value = "Falha na restauração: ${err.message}"
+        }
+        _vaultStatus.value = withContext(Dispatchers.IO) { backupVault.inspectStatus() }
+        _isBackupBusy.value = false
     }
 }

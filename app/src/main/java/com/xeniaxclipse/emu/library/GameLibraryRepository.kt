@@ -40,6 +40,10 @@ class GameLibraryRepository(
         loadFromDisk()
     }
 
+    fun reloadFromDisk() {
+        loadFromDisk()
+    }
+
     fun addFolder(path: String) {
         val clean = path.trim()
         if (clean.isEmpty()) return
