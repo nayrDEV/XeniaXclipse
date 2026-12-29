@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xeniaxclipse.emu.config.ConfigPreset
 import com.xeniaxclipse.emu.config.SettingSpec
+import com.xeniaxclipse.emu.config.SettingsSnapshot
 import com.xeniaxclipse.emu.core.XeniaXclipseApp
 import com.xeniaxclipse.emu.driver.BootCanaryRecord
 import com.xeniaxclipse.emu.driver.DriverProbeResult
@@ -207,6 +208,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun getSetting(spec: SettingSpec<*>, titleId: String? = null): Any =
         configRepo.getValue(spec, titleId)
+
+    fun settingsSnapshot(specs: List<SettingSpec<*>>, titleId: String? = null): SettingsSnapshot =
+        configRepo.snapshot(specs, titleId)
+
+    fun syncExternalConfigChanges() {
+        configRepo.syncFromDiskIfChanged()
+    }
 
     fun isOverriddenForGame(spec: SettingSpec<*>, titleId: String): Boolean =
         configRepo.isOverriddenForGame(spec, titleId)

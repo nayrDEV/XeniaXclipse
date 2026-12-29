@@ -14,11 +14,25 @@ data class RadvOverrides(
     val perfLog: Int = 0,
 )
 
+data class SettingsSnapshot(
+    val revision: Long,
+    val values: Map<String, Any>,
+    val overriddenIds: Set<String> = emptySet(),
+)
+
 class ConfigRepository(
     val storageRoot: File,
     val globalConfigFile: File,
 ) {
+    private data class CachedDoc(
+        val exists: Boolean,
+        val lastModified: Long,
+        val length: Long,
+        val doc: TomlDocument,
+    )
+
     private val lock = Any()
+    private val docCache = HashMap<String, CachedDoc>()
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
@@ -26,8 +40,62 @@ class ConfigRepository(
         File(File(storageRoot, "config"), "${titleId.uppercase()}.config.toml")
 
     fun hasGameOverrides(titleId: String): Boolean {
-        val file = gameConfigFile(titleId)
-        return file.exists() && !TomlDocument.parse(file.readText()).isEffectivelyEmpty()
+        synchronized(lock) {
+            val file = gameConfigFile(titleId)
+            return file.exists() && !readDoc(file).isEffectivelyEmpty()
+        }
+    }
+
+    /**
+     * Produces a consistent immutable snapshot of all requested settings in one
+     * lock acquisition so Compose recomposes reliably without per-row disk I/O.
+     */
+    fun snapshot(specs: List<SettingSpec<*>>, titleId: String? = null): SettingsSnapshot {
+        synchronized(lock) {
+            val globalDoc = readDoc(globalConfigFile)
+            val gameDoc = if (!titleId.isNullOrBlank()) readDoc(gameConfigFile(titleId)) else null
+            val values = LinkedHashMap<String, Any>(specs.size)
+            val overriddenIds = HashSet<String>()
+            for (spec in specs) {
+                val gameVal = if (gameDoc != null && spec.perGameAllowed) readTyped(gameDoc, spec) else null
+                if (gameVal != null) {
+                    values[spec.id] = gameVal
+                    overriddenIds.add(spec.id)
+                } else {
+                    values[spec.id] = readTyped(globalDoc, spec) ?: spec.defaultValue
+                }
+            }
+            return SettingsSnapshot(
+                revision = _revision.value,
+                values = values,
+                overriddenIds = overriddenIds,
+            )
+        }
+    }
+
+    /**
+     * Detects out-of-process edits (e.g. from EmulationActivity running in `:emu`)
+     * and bumps [revision] so UI screens reflect them immediately on resume.
+     */
+    fun syncFromDiskIfChanged(): Boolean {
+        synchronized(lock) {
+            var changed = false
+            val entries = docCache.entries.toList()
+            for ((path, cached) in entries) {
+                val file = File(path)
+                val exists = file.exists()
+                val mod = if (exists) file.lastModified() else 0L
+                val len = if (exists) file.length() else 0L
+                if (exists != cached.exists || mod != cached.lastModified || len != cached.length) {
+                    docCache.remove(path)
+                    changed = true
+                }
+            }
+            if (changed) {
+                _revision.value += 1L
+            }
+            return changed
+        }
     }
 
     fun getValue(spec: SettingSpec<*>, titleId: String? = null): Any {
@@ -73,6 +141,7 @@ class ConfigRepository(
             if (!changed) return
             if (doc.isEffectivelyEmpty()) {
                 file.delete()
+                docCache.remove(file.absolutePath)
             } else {
                 writeAtomically(file, doc.serialize())
             }
@@ -83,6 +152,7 @@ class ConfigRepository(
     fun clearAllGameOverrides(titleId: String) {
         synchronized(lock) {
             val file = gameConfigFile(titleId)
+            docCache.remove(file.absolutePath)
             if (file.exists() && file.delete()) {
                 _revision.value += 1L
             }
@@ -185,8 +255,19 @@ class ConfigRepository(
             globalConfigFile
         }
 
-    private fun readDoc(file: File): TomlDocument =
-        if (file.exists()) TomlDocument.parse(file.readText()) else TomlDocument.parse("")
+    private fun readDoc(file: File): TomlDocument {
+        val key = file.absolutePath
+        val exists = file.exists()
+        val mod = if (exists) file.lastModified() else 0L
+        val len = if (exists) file.length() else 0L
+        val cached = docCache[key]
+        if (cached != null && cached.exists == exists && cached.lastModified == mod && cached.length == len) {
+            return cached.doc
+        }
+        val parsed = if (exists) TomlDocument.parse(file.readText()) else TomlDocument.parse("")
+        docCache[key] = CachedDoc(exists = exists, lastModified = mod, length = len, doc = parsed)
+        return parsed
+    }
 
     private fun readTyped(doc: TomlDocument, spec: SettingSpec<*>): Any? = when (spec) {
         is ToggleSpec -> doc.getBoolean(spec.section, spec.key)
@@ -206,6 +287,13 @@ class ConfigRepository(
             target.writeText(content)
             temp.delete()
         }
+        val exists = target.exists()
+        docCache[target.absolutePath] = CachedDoc(
+            exists = exists,
+            lastModified = if (exists) target.lastModified() else 0L,
+            length = if (exists) target.length() else 0L,
+            doc = TomlDocument.parse(content),
+        )
     }
 
     companion object {

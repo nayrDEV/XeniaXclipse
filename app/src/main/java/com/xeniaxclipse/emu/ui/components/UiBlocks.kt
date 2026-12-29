@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -19,9 +20,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xeniaxclipse.emu.config.ChoiceSpec
@@ -29,6 +35,7 @@ import com.xeniaxclipse.emu.config.IntSliderSpec
 import com.xeniaxclipse.emu.config.SettingCategory
 import com.xeniaxclipse.emu.config.SettingRegistry
 import com.xeniaxclipse.emu.config.SettingSpec
+import com.xeniaxclipse.emu.config.SettingsSnapshot
 import com.xeniaxclipse.emu.config.ToggleSpec
 import kotlin.math.roundToInt
 
@@ -88,13 +95,26 @@ fun SettingControlRow(
     onValueChange: (Any) -> Unit,
     onClearOverride: (() -> Unit)? = null,
 ) {
+    val isToggle = spec is ToggleSpec
+    val toggleChecked = if (isToggle) (currentValue as? Boolean ?: (spec as ToggleSpec).defaultValue) else false
+    val headerRowModifier = if (isToggle) {
+        Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = toggleChecked,
+                role = Role.Switch,
+                onValueChange = { onValueChange(it) },
+            )
+    } else {
+        Modifier.fillMaxWidth()
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = headerRowModifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -132,10 +152,10 @@ fun SettingControlRow(
                 }
             }
 
-            if (spec is ToggleSpec) {
+            if (isToggle) {
                 Switch(
-                    checked = currentValue as? Boolean ?: spec.defaultValue,
-                    onCheckedChange = { onValueChange(it) },
+                    checked = toggleChecked,
+                    onCheckedChange = null,
                 )
             }
         }
@@ -183,7 +203,10 @@ private fun IntSliderRow(
     currentValue: Any,
     onChange: (Any) -> Unit,
 ) {
-    val intVal = (currentValue as? Int ?: spec.defaultValue).coerceIn(spec.min, spec.max)
+    val committedInt = (currentValue as? Int ?: spec.defaultValue).coerceIn(spec.min, spec.max)
+    var sliderPos by remember(spec.id, committedInt) { mutableFloatStateOf(committedInt.toFloat()) }
+    val displayInt = (((sliderPos - spec.min) / spec.step).roundToInt() * spec.step + spec.min)
+        .coerceIn(spec.min, spec.max)
     val steps = ((spec.max - spec.min) / spec.step).coerceAtLeast(1) - 1
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -191,18 +214,25 @@ private fun IntSliderRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Slider(
-            value = intVal.toFloat(),
+            value = sliderPos,
             onValueChange = { raw ->
+                sliderPos = raw
                 val snapped = ((raw - spec.min) / spec.step).roundToInt() * spec.step + spec.min
                 val clamped = snapped.coerceIn(spec.min, spec.max)
-                if (clamped != intVal) onChange(clamped)
+                if (clamped != committedInt) onChange(clamped)
+            },
+            onValueChangeFinished = {
+                val snapped = ((sliderPos - spec.min) / spec.step).roundToInt() * spec.step + spec.min
+                val clamped = snapped.coerceIn(spec.min, spec.max)
+                sliderPos = clamped.toFloat()
+                if (clamped != committedInt) onChange(clamped)
             },
             valueRange = spec.min.toFloat()..spec.max.toFloat(),
             steps = steps.coerceAtLeast(0),
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = SettingRegistry.formatValue(spec, intVal),
+            text = SettingRegistry.formatValue(spec, displayInt),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
         )
@@ -212,22 +242,23 @@ private fun IntSliderRow(
 @Composable
 fun SettingsListBody(
     specs: List<SettingSpec<*>>,
-    getValue: (SettingSpec<*>) -> Any,
-    isOverridden: (SettingSpec<*>) -> Boolean = { false },
+    snapshot: SettingsSnapshot,
     onValueChange: (SettingSpec<*>, Any) -> Unit,
     onClearOverride: ((SettingSpec<*>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val grouped = specs.groupBy { it.category }
+    val grouped = remember(specs) { specs.groupBy { it.category } }
     Column(modifier = modifier.fillMaxWidth()) {
         SettingCategory.entries.forEach { category ->
             val items = grouped[category] ?: return@forEach
             SectionHeader(title = category.title, subtitle = category.subtitle)
             items.forEachIndexed { idx, spec ->
+                val currentValue = snapshot.values[spec.id] ?: spec.defaultValue
+                val overridden = spec.id in snapshot.overriddenIds
                 SettingControlRow(
                     spec = spec,
-                    currentValue = getValue(spec),
-                    isOverridden = isOverridden(spec),
+                    currentValue = currentValue,
+                    isOverridden = overridden,
                     onValueChange = { onValueChange(spec, it) },
                     onClearOverride = onClearOverride?.let { clear -> { clear(spec) } },
                 )

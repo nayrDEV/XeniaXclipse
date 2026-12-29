@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,10 +33,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xeniaxclipse.emu.config.SettingRegistry
 import com.xeniaxclipse.emu.config.SettingSpec
+import com.xeniaxclipse.emu.config.SettingsSnapshot
 import com.xeniaxclipse.emu.library.GameEntry
 import com.xeniaxclipse.emu.ui.components.SectionHeader
 import com.xeniaxclipse.emu.ui.components.SettingsListBody
@@ -66,15 +70,17 @@ fun LibraryScreen(
     onRescan: () -> Unit,
     onAddFolder: (String) -> Unit,
     onLaunchGame: (GameEntry) -> Unit,
-    getGameSetting: (SettingSpec<*>, String) -> Any,
-    isGameOverridden: (SettingSpec<*>, String) -> Boolean,
+    getGameSettingsSnapshot: (List<SettingSpec<*>>, String) -> SettingsSnapshot,
     onUpdateGameSetting: (SettingSpec<*>, Any, String) -> Unit,
     onClearGameOverride: (SettingSpec<*>, String) -> Unit,
     onClearAllGameOverrides: (String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var showAddFolderDialog by remember { mutableStateOf(false) }
-    var perGameTarget by remember { mutableStateOf<GameEntry?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showAddFolderDialog by rememberSaveable { mutableStateOf(false) }
+    var perGameTargetPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val perGameTarget = remember(games, perGameTargetPath) {
+        perGameTargetPath?.let { path -> games.firstOrNull { it.path == path } }
+    }
 
     val filteredGames = remember(games, query) {
         val needle = query.trim().lowercase(Locale.US)
@@ -156,7 +162,7 @@ fun LibraryScreen(
             GameRowCard(
                 game = game,
                 onPlay = { onLaunchGame(game) },
-                onSettings = { perGameTarget = game },
+                onSettings = { perGameTargetPath = game.path },
             )
         }
 
@@ -175,13 +181,21 @@ fun LibraryScreen(
 
     val selectedGame = perGameTarget
     if (selectedGame != null && selectedGame.titleId.isNotBlank()) {
-        ModalBottomSheet(onDismissRequest = { perGameTarget = null }) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            sheetState = sheetState,
+            onDismissRequest = { perGameTargetPath = null },
+        ) {
             val perGameSpecs = remember { SettingRegistry.all.filter { it.perGameAllowed } }
+            val perGameSnapshot = remember(configRevision, selectedGame.titleId) {
+                getGameSettingsSnapshot(perGameSpecs, selectedGame.titleId)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -190,7 +204,7 @@ fun LibraryScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(selectedGame.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Title ID ${selectedGame.titleId} (configRevision=$configRevision)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Title ID ${selectedGame.titleId} • rev=${perGameSnapshot.revision}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { onClearAllGameOverrides(selectedGame.titleId) }) {
                         Text("Limpar tudo")
@@ -199,8 +213,7 @@ fun LibraryScreen(
                 Spacer(Modifier.height(8.dp))
                 SettingsListBody(
                     specs = perGameSpecs,
-                    getValue = { spec -> getGameSetting(spec, selectedGame.titleId) },
-                    isOverridden = { spec -> isGameOverridden(spec, selectedGame.titleId) },
+                    snapshot = perGameSnapshot,
                     onValueChange = { spec, value -> onUpdateGameSetting(spec, value, selectedGame.titleId) },
                     onClearOverride = { spec -> onClearGameOverride(spec, selectedGame.titleId) },
                 )

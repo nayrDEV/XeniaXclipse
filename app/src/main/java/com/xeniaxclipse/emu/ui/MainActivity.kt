@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
@@ -37,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.xeniaxclipse.emu.config.Presets
+import com.xeniaxclipse.emu.config.SettingRegistry
 import com.xeniaxclipse.emu.core.StoragePermissions
 import com.xeniaxclipse.emu.core.XeniaXclipseApp
 import com.xeniaxclipse.emu.driver.DriverProbeActivity
@@ -124,7 +126,7 @@ private fun MainShell(
     hasAllFilesPermission: () -> Boolean,
     onLaunchGame: (GameEntry) -> Unit,
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var hasStoragePerm by remember { mutableStateOf(hasAllFilesPermission()) }
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -187,6 +189,7 @@ private fun MainShell(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.syncExternalConfigChanges()
                 viewModel.refreshDiagnosticLogsStatus()
                 val nowGranted = hasAllFilesPermission()
                 if (nowGranted != hasStoragePerm) {
@@ -260,8 +263,7 @@ private fun MainShell(
                     onRescan = viewModel::rescanLibrary,
                     onAddFolder = viewModel::addGameFolder,
                     onLaunchGame = onLaunchGame,
-                    getGameSetting = { spec, titleId -> viewModel.getSetting(spec, titleId) },
-                    isGameOverridden = { spec, titleId -> viewModel.isOverriddenForGame(spec, titleId) },
+                    getGameSettingsSnapshot = { specs, titleId -> viewModel.settingsSnapshot(specs, titleId) },
                     onUpdateGameSetting = { spec, v, titleId -> viewModel.updateSetting(spec, v, titleId) },
                     onClearGameOverride = { spec, titleId -> viewModel.clearGameOverride(spec, titleId) },
                     onClearAllGameOverrides = { titleId -> viewModel.clearAllGameOverrides(titleId) },
@@ -289,34 +291,38 @@ private fun MainShell(
                     onActivateDriver = viewModel::activateDriver,
                     onDeleteDriver = viewModel::deleteDriver,
                 )
-                else -> SettingsScreen(
-                    configRevision = configRevision,
-                    getSetting = { spec -> viewModel.getSetting(spec) },
-                    onUpdateSetting = { spec, v -> viewModel.updateSetting(spec, v) },
-                    onApplyPreset = { preset -> viewModel.applyPreset(preset) },
-                    onResetDefaults = viewModel::resetGlobalDefaults,
-                    diagnosticLogsStatus = diagnosticLogsStatus,
-                    isExportingLogs = isExportingLogs,
-                    onExportDiagnosticLogs = {
-                        viewModel.exportDiagnosticLogs { zipFile ->
-                            runCatching {
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    zipFile,
-                                )
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/zip"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    putExtra(Intent.EXTRA_SUBJECT, "XeniaXclipse Modo Log — ${zipFile.name}")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                else -> {
+                    val globalSnapshot = remember(configRevision) {
+                        viewModel.settingsSnapshot(SettingRegistry.all)
+                    }
+                    SettingsScreen(
+                        settingsSnapshot = globalSnapshot,
+                        onUpdateSetting = { spec, v -> viewModel.updateSetting(spec, v) },
+                        onApplyPreset = { preset -> viewModel.applyPreset(preset) },
+                        onResetDefaults = viewModel::resetGlobalDefaults,
+                        diagnosticLogsStatus = diagnosticLogsStatus,
+                        isExportingLogs = isExportingLogs,
+                        onExportDiagnosticLogs = {
+                            viewModel.exportDiagnosticLogs { zipFile ->
+                                runCatching {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        zipFile,
+                                    )
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/zip"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_SUBJECT, "XeniaXclipse Modo Log — ${zipFile.name}")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(share, "Enviar logs do XeniaXclipse"))
                                 }
-                                context.startActivity(Intent.createChooser(share, "Enviar logs do XeniaXclipse"))
                             }
-                        }
-                    },
-                    onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
-                )
+                        },
+                        onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
+                    )
+                }
             }
         }
     }

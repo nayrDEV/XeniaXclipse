@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +36,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -419,12 +421,20 @@ private fun InGameQuickSheet(
     onExitGame: () -> Unit,
 ) {
     val quickSpecs = remember { SettingRegistry.all.filter { it.showInQuickMenu } }
-    ModalBottomSheet(onDismissRequest = onResumeAndClose) {
+    val quickValues = remember(configRevision) {
+        quickSpecs.associate { spec -> spec.id to getValue(spec) }
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        sheetState = sheetState,
+        onDismissRequest = onResumeAndClose,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
         ) {
             SectionHeader(
                 title = "Menu Rápido Xclipse",
@@ -448,7 +458,7 @@ private fun InGameQuickSheet(
             quickSpecs.forEach { spec ->
                 SettingControlRow(
                     spec = spec,
-                    currentValue = getValue(spec),
+                    currentValue = quickValues[spec.id] ?: spec.defaultValue,
                     onValueChange = { onUpdate(spec, it) },
                 )
             }

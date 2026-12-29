@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import com.xeniaxclipse.emu.config.ConfigPreset
 import com.xeniaxclipse.emu.config.Presets
 import com.xeniaxclipse.emu.config.SettingRegistry
 import com.xeniaxclipse.emu.config.SettingSpec
+import com.xeniaxclipse.emu.config.SettingsSnapshot
 import com.xeniaxclipse.emu.emulation.DiagnosticLogsStatus
 import com.xeniaxclipse.emu.ui.components.SectionHeader
 import com.xeniaxclipse.emu.ui.components.SettingsListBody
@@ -33,8 +35,7 @@ import java.util.Locale
 
 @Composable
 fun SettingsScreen(
-    configRevision: Long,
-    getSetting: (SettingSpec<*>) -> Any,
+    settingsSnapshot: SettingsSnapshot,
     onUpdateSetting: (SettingSpec<*>, Any) -> Unit,
     onApplyPreset: (ConfigPreset) -> Unit,
     onResetDefaults: () -> Unit,
@@ -43,20 +44,18 @@ fun SettingsScreen(
     onExportDiagnosticLogs: () -> Unit = {},
     onClearDiagnosticLogs: () -> Unit = {},
 ) {
-    // Reading configRevision keeps Compose recomposing cleanly on disk-backed writes.
-    val revMarker = configRevision
-    val logModeSpec = SettingRegistry.byId(SettingRegistry.KEY_DIAGNOSTIC_LOG_MODE)
-    val logModeEnabled = logModeSpec?.let { getSetting(it) as? Boolean } == true
+    val logModeEnabled = settingsSnapshot.values[SettingRegistry.KEY_DIAGNOSTIC_LOG_MODE] as? Boolean == true
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .navigationBarsPadding(),
     ) {
         Spacer(Modifier.height(4.dp))
         SectionHeader(
             title = "Presets Xclipse (GPU)",
-            subtitle = "Perfis prontos para Exynos/Xclipse • rev=$revMarker",
+            subtitle = "Perfis prontos para Exynos/Xclipse • rev=${settingsSnapshot.revision}",
         )
         Row(
             modifier = Modifier
@@ -80,7 +79,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
         SettingsListBody(
             specs = SettingRegistry.all,
-            getValue = getSetting,
+            snapshot = settingsSnapshot,
             onValueChange = onUpdateSetting,
         )
 
