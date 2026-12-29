@@ -897,35 +897,67 @@ void CommandProcessor::DumpGpuStallDiagnostics(const char* reason,
     const uint32_t lr = uint32_t(ctx->lr);
     const uint32_t sp_pc = uint32_t(ctx->last_safepoint_pc);
     const uint32_t ctr = uint32_t(ctx->ctr);
+    const uint32_t r1 = uint32_t(ctx->r[1]);
     const uint32_t r3 = uint32_t(ctx->r[3]);
     const uint32_t r4 = uint32_t(ctx->r[4]);
+    const uint32_t r29 = uint32_t(ctx->r[29]);
+    const uint32_t r30 = uint32_t(ctx->r[30]);
+    const uint32_t r31 = uint32_t(ctx->r[31]);
     const uint32_t cpu = thr->active_cpu();
     XELOGW(
-        "  XThr {:08X} '{}' cpu={} lr={:08X} sp={:08X} ctr={:08X} r3={:08X} "
-        "r4={:08X}",
-        thr->handle(), thr->name(), cpu, lr, sp_pc, ctr, r3, r4);
+        "  XThr {:08X} '{}' cpu={} lr={:08X} sp={:08X} r1={:08X} ctr={:08X} "
+        "r3={:08X} r4={:08X} r29={:08X} r30={:08X} r31={:08X}",
+        thr->handle(), thr->name(), cpu, lr, sp_pc, r1, ctr, r3, r4, r29, r30,
+        r31);
+    auto dump_mem8 = [&](const char* label, uint32_t addr) {
+      if ((addr & 3u) != 0u || addr < 0x10000000u) {
+        return;
+      }
+      auto* heap = memory_->LookupHeap(addr);
+      if (!heap || heap->QueryRangeAccess(addr, addr + 31u) ==
+                       xe::memory::PageAccess::kNoAccess) {
+        return;
+      }
+      uint32_t m[8] = {};
+      for (int k = 0; k < 8; ++k) {
+        m[k] = xe::load_and_swap<uint32_t>(
+            memory_->TranslateVirtual(addr + uint32_t(k) * 4u));
+      }
+      XELOGW(
+          "    MEM[{}@{:08X}]: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} "
+          "{:08X} {:08X}",
+          label, addr, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
+    };
+    dump_mem8("r3", r3);
+    if (r4 != r3) {
+      dump_mem8("r4", r4);
+    }
     const uint32_t dump_pc = (sp_pc >= 0x82000100u && sp_pc < 0x83800000u)
                                  ? (sp_pc & ~3u)
                                  : ((lr >= 0x82000100u && lr < 0x83800000u)
                                         ? (lr & ~3u)
                                         : 0u);
     if (dump_pc) {
-      const uint32_t start = dump_pc - 0x20u;
-      uint32_t w[24] = {};
-      for (int k = 0; k < 24; ++k) {
+      const uint32_t start = dump_pc - 0x10u;
+      uint32_t w[48] = {};
+      for (int k = 0; k < 48; ++k) {
         w[k] = xe::load_and_swap<uint32_t>(
             memory_->TranslateVirtual(start + uint32_t(k) * 4u));
       }
       XELOGW(
-          "    PPC@{:08X} (pc={:08X}): {:08X} {:08X} {:08X} {:08X} {:08X} "
-          "{:08X} {:08X} {:08X} | {:08X} {:08X} {:08X} {:08X}",
-          start, dump_pc, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7],
-          w[8], w[9], w[10], w[11]);
-      XELOGW(
-          "    PPC@{:08X}: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} "
-          "{:08X} {:08X} {:08X} {:08X} {:08X}",
-          start + 0x30u, w[12], w[13], w[14], w[15], w[16], w[17], w[18],
-          w[19], w[20], w[21], w[22], w[23]);
+          "    PPC@{:08X} (pc={:08X}): {:08X} {:08X} {:08X} {:08X} | {:08X} "
+          "{:08X} {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}",
+          start, dump_pc, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8],
+          w[9], w[10], w[11]);
+      for (int row = 1; row < 4; ++row) {
+        const int b = row * 12;
+        XELOGW(
+            "    PPC@{:08X}: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} "
+            "{:08X} {:08X} {:08X} {:08X} {:08X} {:08X}",
+            start + uint32_t(b) * 4u, w[b], w[b + 1], w[b + 2], w[b + 3],
+            w[b + 4], w[b + 5], w[b + 6], w[b + 7], w[b + 8], w[b + 9],
+            w[b + 10], w[b + 11]);
+      }
     }
   }
 }

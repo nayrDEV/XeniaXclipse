@@ -98,6 +98,8 @@ int main() {
         {"ioi_ZRenderDevice_create", GameEngine::kGlacier, "ENG-GLC"},
         {"ioi_ZEngineDataBase_load", GameEngine::kGlacier, "ENG-GLC"},
         {"ioi_ZGeomBuffer_alloc", GameEngine::kGlacier, "ENG-GLC"},
+        {"hitman_ZResourceManager_init", GameEngine::kGlacier, "ENG-GLC"},
+        {"hitman_ZHM5MainCamera_update", GameEngine::kGlacier, "ENG-GLC"},
     };
     for (const auto& c : cases) {
       BinaryRegionView regions[] = {

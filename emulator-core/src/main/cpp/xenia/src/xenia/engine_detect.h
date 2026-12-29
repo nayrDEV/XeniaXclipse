@@ -98,6 +98,8 @@ inline constexpr EngineVfsProbe kEngineVfsProbes[] = {
     {GameEngine::kGlacier, "GAME:\\XBox2_Def.str"},
     {GameEngine::kGlacier, "GAME:\\scenes\\AllLevels"},
     {GameEngine::kGlacier, "GAME:\\scenes\\frontend.WHD"},
+    {GameEngine::kGlacier, "GAME:\\runtime\\common"},
+    {GameEngine::kGlacier, "GAME:\\Scenes\\HitmanBloodMoney"},
 };
 
 struct EngineTokenSignature {
@@ -155,6 +157,9 @@ inline constexpr EngineBinarySignature kEngineBinarySignatures[] = {
     {GameEngine::kGlacier, "ZEngineDataBase", false},
     {GameEngine::kGlacier, "ZGeomBuffer", false},
     {GameEngine::kGlacier, "ZDirect3DDevice", false},
+    {GameEngine::kGlacier, "ZResourceManager", false},
+    {GameEngine::kGlacier, "ZRenderManager", false},
+    {GameEngine::kGlacier, "ZHM5MainCamera", false},
 };
 
 // Cap scan volume per PE section to keep boot overhead strictly bounded (~1-2ms).

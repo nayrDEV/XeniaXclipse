@@ -902,24 +902,26 @@ static const Quirk kQuirks[] = {
      "color resolves stay in promoted textures on Xclipse",
      IsMesaRadvDriver},
     // Mini Ninjas (534307E4, IO Interactive Glacier Engine):
-    // Core Glacier defaults live in Layer 2 kGlacierEngineQuirks [ENG-GLC]
-    // (auto-detected via GAME:\XBox2_Def.str / ZRenderDevice).
-    // Layer 3 keeps title-specific verified overrides on Galaxy A55 / Exynos
-    // 1480 / Xclipse 530 RADV (2026-12-29):
-    // - simpleperf X-Ray revealed 63.18% of ALL CPU cycles in two busy-spin
-    //   loops: sub_824FF470 (Guest CPU 4 & 5, 42.96% combined, Glacier
-    //   audio/job worker pool) and sub_82429858 (Guest CPU 3, 14.50%, GPU/sync
-    //   wait). XXH3-signed SpinPark (mode=1) on 82429858 safely parks CPU 3,
-    //   while xclipse_little_guest_cpu_mask=48 (0x30, CPUs 4 & 5) routes the
-    //   spinning auxiliary workers onto idle Cortex-A55 Little cores without
-    //   altering their spin timing — freeing 2 Cortex-A78 Big cores and cutting
-    //   SoC heat with ZERO races. NEVER hook 824FF470 (causes intermittent
-    //   job-buffer race 0x3F800000 at LR=824F9CB4) or 8243DBC0 (Bink deadlock).
-    // - Glacier renders 4x MSAA in 4 vertical predicated-tiling bands (320x720
-    //   x 4 -> 1280x720 swapped-rb): vulkan_msaa_single_sample_storage=true +
-    //   2x1 VRS + FP16 PS + depth copy_image drops GPU clock 1300 -> 864-960
-    //   MHz (57-60C, 0 dropped frames). NEVER enable color_texture_only or
-    //   resolve_copy_image on Glacier (partial compute on swapped-rb -> black).
+    // Core Glacier 1/2 defaults (software lwarx/stwcx., safe spin-backoff,
+    // MSAA single-sample storage, 2x1 VRS, FP16 PS, depth copy_image, safe
+    // UMA readbacks & primary-buffer submits) live in Layer 2
+    // kGlacierEngineQuirks [ENG-GLC] so future Hitman / Kane & Lynch titles
+    // inherit them automatically.
+    // Layer 3 keeps ONLY Mini-Ninjas-specific overrides verified on Galaxy A55
+    // / Exynos 1480 / Xclipse 530 RADV (2026-12-29, Hiro's House moving +
+    // doorway cutscene + outdoor Ninja Village running):
+    // - XXH3-signed SpinPark (mode=1) on sub_82429858 safely parks CPU 3 GPU
+    //   wait (75% wait cycles); NEVER hook 824FF470 or 8243DBC0.
+    // - xclipse_little_guest_cpu_mask=48 (0x30, CPUs 4 & 5) routes spinning
+    //   Glacier worker threads (sub_824FF470) to idle Cortex-A55 Little cores,
+    //   freeing 2 Cortex-A78 Big cores without altering spin timing.
+    // - framerate_limit=30 locks Mini Ninjas to its native Xbox 360 30 FPS
+    //   target: uncapped 60 FPS softlocks the porch doorway cutscene script on
+    //   the steps before \Movies loads and pegs GPU @ 1300 MHz / 65C, whereas
+    //   30 FPS (paired with Layer 2 apu_pump_topup=false &
+    //   apu_adaptive_queue=false to prevent twin XAudio2 CPU 4/5 spinlock
+    //   races) passes cleanly into outdoor Ninja Village at locked 29.5-30.0
+    //   FPS, GPU 648-960 MHz / 45-52C, CPU 16-32% on Big cores.
     {0x534307E4, "spin_park_guest_functions", "82429858:E0501BCDA04EF77D",
      "Glacier GPU/sync wait on CPU 3 parks cleanly (824FF470 uses Little mask)"},
     {0x534307E4, "spin_park_mode", int64_t(1),
@@ -927,16 +929,9 @@ static const Quirk kQuirks[] = {
     {0x534307E4, "xclipse_little_guest_cpu_mask", int64_t(48),
      "route spinning auxiliary Glacier workers (Guest CPU 4 & 5) to idle "
      "Cortex-A55 Little cores, freeing 2 Big cores without altering spin timing"},
-    {0x534307E4, "submit_on_primary_buffer_end", false,
-     "eliminates 12-18 mid-frame submission splits/fr (submissions 18.5 -> 4.0)"},
-    {0x534307E4, "readback_resolve", "none",
-     "skip 26 unused 0-KB UMA resolve readbacks per frame"},
-    {0x534307E4, "occlusion_query", "fake",
-     "avoid HW occlusion query stalls on Xclipse 530"},
-    {0x534307E4, "vulkan_msaa_single_sample_storage", true,
-     "single-sample storage for 4x MSAA 320x720 tiling bands on Xclipse "
-     "(-51% pass cycles, GPU 1300 -> 864-960 MHz @ 57C)",
-     IsMesaRadvDriver},
+    {0x534307E4, "framerate_limit", int64_t(30),
+     "native 30 FPS target prevents 60 FPS porch cutscene softlock and keeps "
+     "Xclipse 530 cool at 648-960 MHz / 45-52C"},
 };
 
 // Layer 2 — Reusable per-engine quirk profiles.
@@ -1127,23 +1122,43 @@ static const EngineQuirkEntry kRageEngineQuirks[] = {
      "RAGE 2D texture fetches with host implicit LOD"},
 };
 
-// IO Interactive Glacier Engine [ENG-GLC] (auto-detected via GAME:\XBox2_Def.str
-// or .rdata ZRenderDevice/ZEngineDataBase — no Title ID fallback required).
+// IO Interactive Glacier Engine 1 & 2 [ENG-GLC] (auto-detected via
+// GAME:\XBox2_Def.str, GAME:\runtime\common, or .rdata ZRenderDevice /
+// ZEngineDataBase / ZResourceManager / ZHM5MainCamera, plus early Title ID
+// fallback for Hitman, Kane & Lynch, and Mini Ninjas so startup-only CPU/JIT
+// stability cvars apply before A64 backend compilation).
 // Verified on Mini Ninjas (534307E4, Galaxy A55 / Xclipse 530 RADV, 2026-12-29):
-// keeps color_texture_only=false and resolve_copy_image=false because Glacier's
-// 4-band predicated tiling (320x720 x 4 -> 1280x720 swapped-rb) requires host
-// shared-memory partial compute resolves to stay visible.
+// - Software lwarx/stwcx. (a64_native_reserved_ops=false) + steady 5.33 ms
+//   audio cadence (apu_pump_topup=false, apu_adaptive_queue=false) + default
+//   CPU JIT eliminates both the twin XAudio2 CPU 4/5 empty-list dereference
+//   (0x4000DEBC -> Code fetch fault 0x3F800000/0x04000000 at LR=824F9CB4) and
+//   the Bink/transition recursive spinlock livelock (0x82E63034 rec overflow).
+// - Keeps readback_resolve="uma", submit_on_primary_buffer_end=true, and
+//   occlusion_query="fast" because Glacier reads back 246-1109 KB on area
+//   transitions and deadlocks in XThread0022 (lr=82429860) when skipped.
+// - Keeps color_texture_only=false and resolve_copy_image=false because
+//   Glacier's 4-band predicated tiling (320x720 x 4 -> 1280x720 swapped-rb)
+//   requires host shared-memory partial compute resolves to stay visible.
+static constexpr uint32_t kGlacierEngineTitles[] = {
+    0x534307E4,  // Mini Ninjas (Glacier 1)
+    0x534307DB,  // Hitman: Blood Money (Glacier 1)
+    0x53510804,  // Hitman: Absolution (Glacier 2)
+    0x5351081C,  // Hitman HD Pack / Trilogy (Glacier 1)
+    0x534307E0,  // Kane & Lynch: Dead Men (Glacier 1)
+    0x534307F8,  // Kane & Lynch 2: Dog Days (Glacier 2)
+};
+
 static const EngineQuirkEntry kGlacierEngineQuirks[] = {
-    {"a64_unified_fpcr_ftz", true,
-     "Glacier unified FPCR FTZ eliminates serializing msr FPCR flushes"},
-    {"a64_fast_vmx_estimates", true,
-     "Glacier inline NEON frsqrte+frsqrts / frecpe+frecps for VMX vector math"},
-    {"a64_loop_promote_max_blocks", int64_t(12),
-     "Glacier promotes context regs across multi-branch (<=12 block) loops"},
-    {"a64_loop_promote_max_regs", int64_t(10),
-     "Glacier pins up to 10 GPR/VEC context regs per hot loop on ARM64"},
-    {"inline_leaf_max_instructions", int64_t(64),
-     "Glacier inlines medium leaf math helpers to cut call overhead"},
+    {"a64_native_reserved_ops", false,
+     "Glacier uses software lwarx/stwcx. to prevent twin XAudio2 CPU 4/5 "
+     "spinlock races (0x82E63034 / 0x4000DEBC -> 0x3F800000 fault)"},
+    {"a64_park_spin_backoff", false,
+     "Glacier keeps raw spin-backoff cadence on cooperative job queues"},
+    {"apu_pump_topup", false,
+     "Glacier disables 0 ms back-to-back XAudio callback bursts that corrupt "
+     "the twin CPU 4/5 mixer spinlock during Bink/menu transitions"},
+    {"apu_adaptive_queue", false,
+     "Glacier keeps steady 5.33 ms audio cadence during scene/Bink transitions"},
     {"shm_unwatch_decay_frames", int64_t(8),
      "Glacier stabilizes dynamic vertex/index buffer unwatch windows across "
      "frames"},
@@ -1157,6 +1172,10 @@ static const EngineQuirkEntry kGlacierEngineQuirks[] = {
      IsMesaRadvDriver},
     {"vulkan_shading_rate", int64_t(1),
      "Glacier 2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
+     IsMesaRadvDriver},
+    {"vulkan_msaa_single_sample_storage", true,
+     "Glacier single-sample storage for 4x MSAA predicated-tiling bands on "
+     "Xclipse (-51% pass cycles, full DCC)",
      IsMesaRadvDriver},
     {"vulkan_direct_host_resolve_texture_only", true,
      "Glacier depth resolves stay in promoted textures on Xclipse (color stays "
@@ -1185,7 +1204,8 @@ static const EngineProfile kEngineProfiles[] = {
      std::size(kCryEngineQuirks)},
     {GameEngine::kRage, nullptr, 0, kRageEngineQuirks,
      std::size(kRageEngineQuirks)},
-    {GameEngine::kGlacier, nullptr, 0, kGlacierEngineQuirks,
+    {GameEngine::kGlacier, kGlacierEngineTitles,
+     std::size(kGlacierEngineTitles), kGlacierEngineQuirks,
      std::size(kGlacierEngineQuirks)},
 };
 

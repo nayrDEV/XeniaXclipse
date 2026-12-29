@@ -594,5 +594,64 @@ Para atacar o gargalo de CPU guest remanescente (`XThread8FE0EE40` / `L1-icache-
   - `[ENG-UE3]` + novos quirks A64 JIT (`a64_unified_fpcr_ftz`, `a64_fast_vmx_estimates`, `LoopPromo 12b/10r`, `inline_leaf=64`) + `Black Shading Fix` + `SpinPark 8222F460` ativos.
   - **`30,65 FPS` médios** (`samples=148/148/149/147/149`, `GPU 89,6% @ 1300 MHz`, `62–65 °C`), visual 100% limpo (`01_gow1_menu.png`, `02_gow1_end.png`).
 
+### 5. Investigação de Movimento na Casa do Hiro + Saída p/ Vila Ninja + Hardening Glacier `[ENG-GLC]` (2026-12-29)
+
+#### Causas Raiz Diagnosticadas (Disassembly PPC + Dumps de RAM via `DumpGpuStallDiagnostics`)
+1. **Queda para `17–23 FPS` andando na Casa do Hiro (`fix3` vanilla: `17,2–23,4 FPS`, `50–84 ms/fr`):**
+   - Olhar para a porta dispara `4.500–4.950` draws em 4 bandas `320×720`. Sem `xclipse_little_guest_cpu_mask=48` + `SpinPark 82429858`, os dois workers de áudio XAudio2 (`Guest CPU 4` e `5`, `99%+99%`) saturavam os 4 Cortex-A78 junto com `Guest CPU 3` e `GPU Commands`. Isolando CPUs 4/5 nos Cortex-A55 + `SpinPark 82429858` + `[ENG-GLC]`, o movimento dentro da casa travou em **`29,0–30,0 FPS`** mesmo em picos de **`4.683` draws/fr**.
+2. **Corrupção do Spinlock XAudio2 (`0x82E63034`) e Lista Intrusiva (`0x4000DEBC`) nas threads CPU 4/5:**
+   - O `DumpGpuStallDiagnostics()` expandido (`command_processor.cc`: dump de `r1`/`r29–r31`, 8 words em `r3`/`r4` e 48 words PPC ao redor do PC, ativo apenas com `log_gpu_frame_time_breakdown=true`) capturou a corrupção ao vivo:
+     - `oobe_v4` (`f:1112`): `MEM[4000DEBC] = 4000DEBC 4000DEBC` — ambos os workers XAudio2 (`F8000040` CPU 4 e `F8000044` CPU 5) dereferenciaram o cabeçalho vazio de uma lista intrusiva como vtable (`vtable[+0x44] = 0x3F800000 / 0x04000000`) em `LR=824F9CB4`.
+     - `fix11` (`f:2041`, skip de Bink) e `repro1` (`f:1689`): `MEM[82E63034] = 00000000 003BFFCF 30027000 02000000` (`spin=0`, `recursion_count = 3.932.111`), travando `Main XThread` (`lr=824F97E0`) e `F8000040`/`F8000044` (`lr=82502190`) em livelock a 100% CPU.
+   - **Correção definitiva (promovida para Camada 2 `[ENG-GLC]`):** `a64_native_reserved_ops = false` + **`apu_pump_topup = false`** + **`apu_adaptive_queue = false`** (mesmo padrão validado no Portal `58410960`, eliminando bursts de 0 ms do pump de áudio AAudio). Crashes `Code fetch fault 0x3F800000/0x04000000` caíram de **`4/5 (80%)`** (`fix6`, `fix8`, `oobe_v3`, `oobe_v4`) para **`0/5 (0%)`** (`fix12`, `fix13`, `oobe_final_run1..3`)!
+3. **Softlock da Cutscene da Varanda em 60 FPS (`fix4`, `fix5`, `fix10` — `3/3` em `59,1 FPS`):**
+   - Mini Ninjas roda nativamente a **30 FPS** no Xbox 360. Sem limite (`59,1 FPS`), sair pela porta da casa cortava para a câmera externa sem HUD e travava o Hiro no degrau (sem disparar `\Movies`), mantendo a GPU em `1300 MHz / 65–68 °C`.
+   - **Correção (Camada 3 `0x534307E4`):** `framerate_limit = 30`, removendo também `submit_on_primary_buffer_end=false`, `readback_resolve="none"` e `occlusion_query="fake"` (Glacier faz readbacks de `246–1.109 KB` em transições).
+   - *Experimento descartado:* `guest_vblank_rate = 30` eliminou phase beats `50–67 ms`, porém congelou o fade do menu principal (`fix12`, tela preta fixa a `29,5 FPS`); revertido integralmente.
+
+#### Expansão da Camada 2 `[ENG-GLC]` (Glacier Engine 1 & 2 — Hitman / Kane & Lynch / Mini Ninjas)
+- **`engine_detect.h` + `tools/test_engine_detect.sh`:** adicionados probes Glacier 2 / Hitman (`GAME:\runtime\common`, `GAME:\Scenes\HitmanBloodMoney`, `.rdata` `ZResourceManager`, `ZRenderManager`, `ZHM5MainCamera`).
+- **`game_quirks.cc` (`kGlacierEngineTitles[]` + `kGlacierEngineQuirks[]`):** cobre `534307E4` (Mini Ninjas), `534307DB` (Hitman: Blood Money), `53510804` (Hitman: Absolution), `5351081C` (Hitman HD Pack), `534307E0` (Kane & Lynch 1) e `534307F8` (Kane & Lynch 2) + autodetecção:
+  - Estabilidade: `a64_native_reserved_ops=false`, `a64_park_spin_backoff=false`, `apu_pump_topup=false`, `apu_adaptive_queue=false` (removidos os 5 flags agressivos de CPU JIT no Glacier).
+  - GPU RADV: `shm_unwatch_decay_frames=8`, `spirv_vs_relaxed_math=1`, `spirv_texture_implicit_lod=true`, `spirv_ps_relaxed_precision=2`, `vulkan_shading_rate=1`, `vulkan_msaa_single_sample_storage=true`, `vulkan_direct_host_resolve_texture_only=true`, `vulkan_direct_host_resolve_depth_copy_image=true`.
+- **Camada 3 `0x534307E4` (somente overrides específicos do Mini Ninjas):** `spin_park_guest_functions="82429858:E0501BCDA04EF77D"`, `spin_park_mode=1`, `xclipse_little_guest_cpu_mask=48`, `framerate_limit=30`.
+
+#### Tabela de Custo GPU Real (sem dupla contagem `resolve dispatch`) + Dificuldade (0–10)
+
+**A) Vila Ninja Externa Andando (`fix13_apu_fr30`, `f:2950..3880`, `29,5–29,7 FPS`, `648–750 MHz`, `45–50 °C`):**
+
+| Componente GPU | Custo Real (`ms/fr`) | Dificuldade (0–10) | Nota |
+|---|---:|---:|---|
+| Resolve `copy=color direct 1280×720 1x` (`4,8×`) | **5,06 ms** | **7** | Alvo composto 720p |
+| Resolve `copy=color direct 320×720 4x` (`4,8×`) | **4,11 ms** | **8** | 4 bandas `swapped-rb` (predicated tiling) |
+| Passes `320×720` (`10,6 pass`, `197` draws) | **3,06 ms** | **4** | Otimizado (`msaa1x` + VRS `2×1` + FP16) |
+| Passes `1280×720` (`3,9 pass`, `25` draws) | **2,94 ms** | **5** | Pós-FX + HUD fullscreen |
+| Resolve `copy=color+clear direct 320×720 4x` (`2,9×`) | **2,61 ms** | **8** | 4 bandas `swapped-rb` com clear |
+| Resolve `copy=depth direct 320×720 kD24S8 4x` (`7,7×`) | **1,66 ms** | **3** | Otimizado (`depth_copy_image` HTILE) |
+| Pass `1280×368` (`1,0 pass`, `1` draw) + `xfer` | **0,61 ms** | **4** | Downsample (`0,59 + 0,02 ms`) |
+| Resolve `copy=color direct 640×360 1x` (`1,0×`) | **0,27 ms** | **3** | Custo residual |
+| `texload` / `texcopy` + `setup` (excl. `resolve dispatch`) | **0,09 ms** | **4** | Já mínimo |
+| **Total GPU Real (`@ 648–750 MHz`)** | **`20,41 ms/fr`** | — | **Teto `49,0 FPS @ ~700 MHz` (`~11,0 ms` / `~91 FPS` eq. @ `1300 MHz`)** |
+
+**B) Casa do Hiro Andando — OOBE Limpo (`oobe_final_run3_log`, ZERO `.toml`, `f:2200..4050`, `29,5–30,0 FPS`, `864 MHz`, `51–52 °C`, `2.675` draws avg / pico `4.683`):**
+
+| Componente GPU | Custo Real (`ms/fr`) | Dificuldade (0–10) | Nota |
+|---|---:|---:|---|
+| Resolves `320×720 4x` color (`5,98`) + color+clear (`2,07`) | **8,05 ms** | **8** | 4 bandas `swapped-rb` |
+| Passes `320×720` (`44,0 pass`, `2.577` draws) | **4,55 ms** | **4** | Otimizado (`msaa1x` + VRS `2×1` + FP16) |
+| Resolve `1280×720 1x` color (`4,45`) + `640×360` (`0,25`) | **4,70 ms** | **7** | Alvo composto + pós-FX |
+| Passes `1280×720` (`4,0p`, `3,26`) + `1280×368` (`0,60`) + `xfer` (`0,46`) | **4,32 ms** | **5** | Pós-FX + HUD |
+| Resolve `320×720 4x` depth `kD24S8` | **1,36 ms** | **3** | Otimizado (`depth_copy_image` HTILE) |
+| `texload` / `texcopy` + `setup` (excl. `resolve dispatch`) | **0,43 ms** | **4** | Mips / setup |
+| **Total GPU Real (`@ 864 MHz`)** | **`23,41 ms/fr`** | — | **Teto `42,7 FPS @ 864 MHz` (folga confortável p/ 30 FPS)** |
+
+#### Validação Final no Galaxy A55 (`fix13` + Bateria OOBE Final ZERO `.toml`)
+- **Testes automatizados:** **`13/13`** suites C++20 ASan/UBSan (`tools/test_*.sh`) + `:app:testDebugUnitTest` + `:app:assembleRelease` aprovados.
+- **`fix13_apu_fr30` (cvars idênticas ao OOBE final, Modo Log ON):** Casa andando `29,0 FPS • 33,8 ms • GPU 85% @ 960 MHz • 49 °C` → saída pela porta + cutscene `\Movies` + tutorial do chapéu → **Vila Ninja externa andando 40+ s (`f:2909..4100`) a `29,5–29,7 FPS` (`33,6–34,0 ms`) • GPU `73–89% @ 648–750 MHz` • `45–52 °C`**, CPU Big folgada (`GPU Commands 20–32%`, `Guest CPU 0 16–27%`, `Guest CPU 3 12–18%`).
+- **`oobe_final_run2` (OOBE limpo, Modo Log OFF, ZERO `.toml`):** **PASS** (`f:4093`, 73 s andando na casa, `29,0–30,0 FPS • 34,0 ms • GPU 78–85% @ 864 MHz • 52 °C`, `0` crashes/deadlocks).
+- **`oobe_final_run3_log` (OOBE limpo, Modo Log ON, ZERO `.toml`):** **PASS** (`f:4197`, andando na casa até `4.683` draws/fr a `29,5–30,0 FPS • 33,9 ms • GPU 60–89% @ 864 MHz • 51–52 °C`, saída pela porta disparando `\Movies` a `29,5 FPS • 48 °C`).
+- **Pendência residual (transparência):** `0/5` crashes XAudio (`3F800000/04000000`), porém `oobe_final_run1` atingiu 1 stall intermitente de espera de GPU na tela inicial (`f:1061`, `XThread0015 (F8000080)` em `lr=82429860` — mesmo stall upstream D3D9 já observado no vanilla `fix3` em `f:3867` e `fix9` em `f:3125`). Placar final: **`3/4` sessões completas limpas** (`fix13` + `oobe_final_run1..3`) e **`0/5` falhas de áudio**.
+
+
 
 
