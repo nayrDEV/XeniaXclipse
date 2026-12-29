@@ -508,4 +508,13 @@ No primeiro benchmark live na vizinhança zoom-out com `feeb4792e`, o `texcopy k
 | Resolve color `640×360 k_16_16_FLOAT` (5×) | 0,88 ms | **0,73–0,76 ms** | **3** | **Otimizado** (`resolve_check_number_format=false` + DCC) |
 | Passes `800×800` (1p, 307d) + `320×256` (20p) | 1,05 ms | **1,03 ms** | **5** | Sombras + luzes pequenas |
 | `texload k_2_10_10_10` (`15CC0000` serve-miss) | 0,51 ms | **0,49–0,51 ms** | **7** | Alias `2_10_10_10_FLOAT → UNORM` |
-| **Total GPU (com Modo Log `297 WriteTimestamp`)** | **~33,5+ ms (`89% @ 74 °C`)** | **~31,4 ms (~27 ms s/ Modo Log, `62–81% @ 60 °C`)** | — | **Folga p/ 30 FPS na GPU; falta validar `SpinBackoffParkState` + soak limpo 90 s no A55** |
+| **Total GPU (com Modo Log `297 WriteTimestamp`)** | **~33,5+ ms (`89% @ 74 °C`)** | **~31,4 ms (~27 ms s/ Modo Log, `62–81% @ 60 °C`)** | — | **Folga p/ 30 FPS na GPU (soak limpo validado abaixo)** |
+
+### 4. Validação Final Out-of-the-Box (`breakdown=false`, sem config temporária, APK commit `9d0782afb`)
+- **Borderlands Fyrestone soak limpo 83 s (`bench/borderlands_diag/arm_final_clean_75s`, `f:1605..3720`, `+2.115 frames`):**
+  - **0 freezes**, Layer 2 `[ENG-UE3]` + `vulkan_direct_host_resolve_depth_copy_image=true` + `a64_park_spin_backoff=true` (`SpinBackoffParkState`) ativos out-of-the-box.
+  - **Média:** `24,13 FPS` (`+2.000 frames / 82,9 s`), **`GPU 76,0% @ 1025–1152 MHz`** (redução automática de clock pela sobra de GPU), **`57–60 °C` (`-13 °C` vs baseline `71–74 °C`)**.
+  - **Visual (`fyrestone_start.png`, `fyrestone_end.png`):** 100% limpo (neblina distante atrás de `WELCOME`, neon HDR, outlines cel-shaded, Claptrap, sombras e HUD intactos).
+- **Regressão Gears of War 1 (`4D5307D5`, `bench/borderlands_diag/gow1_regression`):**
+  - `[ENG-UE3]` detectado (`.rdata:UnrealEngine3`), `vulkan_direct_host_resolve_depth_copy_image` aplicado via Layer 2, `SpinPark 8222F460` estacionando `75–85%` de CPU, **`29,5 FPS` cravados** no menu 3D, visual limpo e `4D5307D5.config.toml` preservado.
+
