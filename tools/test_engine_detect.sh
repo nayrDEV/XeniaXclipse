@@ -95,6 +95,9 @@ int main() {
         {"capcom_MtDti_table", GameEngine::kMtFramework, "ENG-MTF"},
         {"bin\\CryRenderD3D9.dll", GameEngine::kCryEngine, "ENG-CRY"},
         {"rockstar_rage::grcDevice_init", GameEngine::kRage, "ENG-RAGE"},
+        {"ioi_ZRenderDevice_create", GameEngine::kGlacier, "ENG-GLC"},
+        {"ioi_ZEngineDataBase_load", GameEngine::kGlacier, "ENG-GLC"},
+        {"ioi_ZGeomBuffer_alloc", GameEngine::kGlacier, "ENG-GLC"},
     };
     for (const auto& c : cases) {
       BinaryRegionView regions[] = {
@@ -111,15 +114,24 @@ int main() {
     assert(std::string_view(GameEngineCode(GameEngine::kSource)) == "ENG-SRC");
     assert(std::string_view(GameEngineCode(GameEngine::kUnrealEngine3)) == "ENG-UE3");
     assert(std::string_view(GameEngineCode(GameEngine::kXna)) == "ENG-XNA");
+    assert(std::string_view(GameEngineCode(GameEngine::kGlacier)) == "ENG-GLC");
+    assert(std::string_view(GameEngineName(GameEngine::kGlacier)) ==
+           "Glacier Engine");
     assert(std::string_view(GameEngineCode(GameEngine::kUnknown)) == "ENG-UNK");
     bool has_native_xenon_probe = false;
+    bool has_glacier_probe = false;
     for (const auto& p : kEngineVfsProbes) {
       if (p.engine == GameEngine::kMtFramework &&
           std::string_view(p.vfs_path) == "GAME:\\nativeXenon") {
         has_native_xenon_probe = true;
       }
+      if (p.engine == GameEngine::kGlacier &&
+          std::string_view(p.vfs_path) == "GAME:\\XBox2_Def.str") {
+        has_glacier_probe = true;
+      }
     }
     assert(has_native_xenon_probe);
+    assert(has_glacier_probe);
   }
 
   // 6. Proprietary / Unknown engine must NEVER false-positive

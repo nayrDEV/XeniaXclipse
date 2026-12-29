@@ -4275,10 +4275,23 @@ X_STATUS Emulator::CompleteLaunch(const std::filesystem::path& path,
     raw_partitions->set_cache_format_handler([this]() { EmptyTitleCache(); });
   }
 
-  // Layer 2 dynamic engine auto-detection from the loaded .xex / GAME:\ VFS
-  // before guest threads start (respects Layer 3 Title ID & Layer 4 User).
+  // If title_id was not available pre-mount (e.g., nested GOD/ISO container),
+  // apply Layer 3 per-title quirks, Layer 4 user per-game overrides, and
+  // deferred Layer 1/3 host quirks now so the 4-layer hierarchy holds before
+  // Layer 2 dynamic engine auto-detection runs.
+  const uint32_t launched_title_id = title_id_.value_or(0);
+  if (launched_title_id != 0 &&
+      game_quirks::ActiveTitleId() != launched_title_id) {
+    config::LoadGameConfigForTitleId(launched_title_id);
+    game_quirks::ApplyDeferredHostQuirks();
+    xe::gpu::InvalidateConfigModeCaches();
+  }
+
+  // Layer 2 default dynamic engine auto-detection from the loaded .xex /
+  // GAME:\ VFS before guest threads start (strictly respects Layer 3 Title ID
+  // exceptions and Layer 4 user per-game config overrides).
   DetectAndApplyEngineProfile(module.get(), file_system_.get(), memory_.get(),
-                              title_id_.value_or(0));
+                              launched_title_id);
 
   // Before guest threads exist; quirks + per-game config already applied.
   xe::threading::SetAutoResetEventHandoff(cvars::auto_reset_event_handoff);

@@ -310,14 +310,18 @@ uint32_t LoadGameConfigForFile(const std::filesystem::path& game_path) {
   }
 
   XELOGI("Extracted title_id {:08X} from: {}", title_id, game_path.string());
+  LoadGameConfigForTitleId(title_id);
+  return title_id;
+}
+
+void LoadGameConfigForTitleId(uint32_t title_id) {
+  if (title_id == 0 || !cvar::ConfigVars) {
+    return;
+  }
 
   // Load the game config directly into cvars.
   auto title_id_str = fmt::format("{:08X}", title_id);
   const auto game_config_path = GetGameConfigPath(title_id_str);
-
-  if (!cvar::ConfigVars) {
-    return title_id;
-  }
 
   // Drop the previous title's overrides so cvars revert to base config + the
   // new title's overrides only.
@@ -331,7 +335,7 @@ uint32_t LoadGameConfigForFile(const std::filesystem::path& game_path) {
   }
 
   if (!std::filesystem::exists(game_config_path)) {
-    return title_id;
+    return;
   }
 
   try {
@@ -365,8 +369,6 @@ uint32_t LoadGameConfigForFile(const std::filesystem::path& game_path) {
     XELOGE("Failed to parse game config {}: {}",
            xe::path_to_utf8(game_config_path), e.what());
   }
-
-  return title_id;
 }
 
 // Writes a temporary file next to the target and renames it over the target, so

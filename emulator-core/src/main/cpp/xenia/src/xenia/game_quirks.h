@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "xenia/engine_detect.h"
+#include "xenia/quirk_hierarchy_logic.h"
 
 #if defined(__ANDROID__)
 #include <fcntl.h>
@@ -51,6 +52,9 @@ size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
 
 // Returns the engine detected for the active title (or GameEngine::kUnknown).
 GameEngine GetDetectedEngine();
+
+// Returns the title_id last passed to Apply() (or 0 if none applied yet).
+uint32_t ActiveTitleId();
 
 enum class RecordedVulkanDriverKind : uint32_t {
   kUnknown = 0,

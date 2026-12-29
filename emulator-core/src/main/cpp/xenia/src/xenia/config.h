@@ -31,6 +31,9 @@ std::filesystem::path GetBundledDataPath(const std::string& subdirectory);
 // Extract title_id from a game file and load its config overrides.
 // Returns the title_id if successful, 0 otherwise.
 uint32_t LoadGameConfigForFile(const std::filesystem::path& game_path);
+// Applies Layer 2/3 quirks + Layer 4 per-game TOML for a known title_id
+// (used by LoadGameConfigForFile and as late fallback after VFS XEX load).
+void LoadGameConfigForTitleId(uint32_t title_id);
 void SaveConfig();
 void SaveGameConfig(uint32_t title_id, const toml::table& config_table);
 void SaveGameConfigSetting(xe::Emulator* emulator, const char* section,

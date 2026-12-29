@@ -83,13 +83,9 @@ std::mutex& QuirkStateMutex() {
 }
 uint32_t g_active_quirk_title_id = 0;
 GameEngine g_detected_engine = GameEngine::kUnknown;
-std::unordered_set<std::string>& UserGameConfigKeys() {
-  static std::unordered_set<std::string> keys;
-  return keys;
-}
-std::unordered_set<std::string>& TitleQuirkKeys() {
-  static std::unordered_set<std::string> keys;
-  return keys;
+QuirkLayerPrecedence& LayerPrecedence() {
+  static QuirkLayerPrecedence precedence;
+  return precedence;
 }
 std::unordered_set<uint8_t>& AppliedEngineProfiles() {
   static std::unordered_set<uint8_t> applied;
@@ -852,13 +848,14 @@ static const Quirk kQuirks[] = {
      IsMesaRadvDriver},
     // Borderlands / GOTY (545407E7, Unreal Engine 3):
     // Core UE3 defaults live in Layer 2 kUnrealEngine3Quirks [ENG-UE3] below
-    // (including hardware vkCmdCopyImage + HTILE for 1x kD24S8 depth resolves).
+    // (including hardware vkCmdCopyImage + HTILE for 1x kD24S8 depth resolves,
+    // unified FPCR FTZ, fast VMX estimates, and 12-block/10-reg loop promo).
     // Layer 3 keeps title-specific compatibility & verified overrides measured
-    // on Galaxy A55 / Exynos 1480 / Xclipse 530 RADV (Fyrestone A/B Arms 0..12):
-    // - guest_scheduler=false eliminates the cooperative-fiber D3D9 deadlock
-    //   (5/5 freezes with guest_scheduler=true vs 0 freezes in 60s/99s soaks);
-    //   Big-Core XThread pinning + SpinBackoffParkState (site_id + 20us gap +
-    //   30us->100us escalation) keep active threads fast while parking waits.
+    // on Galaxy A55 / Exynos 1480 / Xclipse 530 RADV (Fyrestone A/B Arms 0..20):
+    // - guest_scheduler=false eliminates the cooperative-fiber D3D9 deadlock;
+    //   a64_park_spin_backoff=false avoids per-iteration CallNativeSafe
+    //   overhead on short backoffs (+1.0 FPS) while XXH3-signed SpinPark on
+    //   82C14338 parks 63.5% CPU in menus/loads with 0.0% overhead in gameplay.
     // - occlusion_query=fake + readback_resolve=none + submit_on_primary_buffer
     //   _end=false eliminate 431 BeginQuery, 104 CopyQueryPoolResults, 31
     //   unused 0-KB UMA readbacks, and 18 splits/fr (submissions 19.9 -> 4.0,
@@ -866,10 +863,17 @@ static const Quirk kQuirks[] = {
     // - resolve_check_number_format=false unlocks DCC copy-only promotion +
     //   vkCmdCopyImage on UE3 640x360 k_16_16_FLOAT resolves (640x368 pass
     //   1.48 -> 1.27 ms/fr, -14%).
-    // - 7e3->R11G11B10 + relaxed_math=9 + 2x1 VRS on 1x 3D passes keep
-    //   cel-shading outlines, neon HDR glow, and HUD razor-sharp.
+    // - 7e3->R11G11B10 + relaxed_math=9 + 2x2 VRS on 1x 3D passes (cel-shading
+    //   outlines, neon WELCOME HDR, and HUD stay 1x1) drop GPU to 76-78% @
+    //   1025-1300 MHz / 59-62C.
     {0x545407E7, "guest_scheduler", false,
      "eliminates cooperative-fiber D3D9 worker deadlock (F8000090, lr=82C143B8)"},
+    {0x545407E7, "a64_park_spin_backoff", false,
+     "avoids unconditional CallNativeSafe on short backoffs under host threads"},
+    {0x545407E7, "spin_park_guest_functions", "82C14338:D4F10593374FE1D5",
+     "Borderlands D3D9 GPU-wait loop (parks 63.5% CPU in menus/loads, 0% gameplay cost)"},
+    {0x545407E7, "spin_park_mode", int64_t(1),
+     "adaptive timed park with GPU progress wake for 82C14338"},
     {0x545407E7, "occlusion_query", "fake",
      "skip 431 HW BeginQuery + 104 CopyQueryPoolResults per frame"},
     {0x545407E7, "readback_resolve", "none",
@@ -885,14 +889,53 @@ static const Quirk kQuirks[] = {
     {0x545407E7, "render_target_7e3_as_r11g11b10", true,
      "32 bpp B10G11R11 for 7e3 HDR scene color on Xclipse",
      IsMesaRadvDriver},
+    {0x545407E7, "vulkan_shading_rate", int64_t(3),
+     "2x2 hardware VRS on 1x 3D depth-tested draws (UI/HUD/cel-outlines stay 1x1)",
+     IsMesaRadvDriver},
     {0x545407E7, "vulkan_shading_rate_1x_3d", true,
-     "allow 2x1 VRS on 1x 3D depth-tested draws (UI/2D/cel-outlines stay 1x1)",
+     "allow coarse VRS on 1x 3D depth-tested draws (UI/2D/cel-outlines stay 1x1)",
      IsMesaRadvDriver},
     {0x545407E7, "vulkan_direct_host_resolve_texture_only", true,
      "depth resolves stay in promoted textures on Xclipse",
      IsMesaRadvDriver},
     {0x545407E7, "vulkan_direct_host_resolve_color_texture_only", true,
      "color resolves stay in promoted textures on Xclipse",
+     IsMesaRadvDriver},
+    // Mini Ninjas (534307E4, IO Interactive Glacier Engine):
+    // Core Glacier defaults live in Layer 2 kGlacierEngineQuirks [ENG-GLC]
+    // (auto-detected via GAME:\XBox2_Def.str / ZRenderDevice).
+    // Layer 3 keeps title-specific verified overrides on Galaxy A55 / Exynos
+    // 1480 / Xclipse 530 RADV (2026-12-29):
+    // - simpleperf X-Ray revealed 63.18% of ALL CPU cycles in two busy-spin
+    //   loops: sub_824FF470 (Guest CPU 4 & 5, 42.96% combined, Glacier
+    //   audio/job worker pool) and sub_82429858 (Guest CPU 3, 14.50%, GPU/sync
+    //   wait). XXH3-signed SpinPark (mode=1) on 82429858 safely parks CPU 3,
+    //   while xclipse_little_guest_cpu_mask=48 (0x30, CPUs 4 & 5) routes the
+    //   spinning auxiliary workers onto idle Cortex-A55 Little cores without
+    //   altering their spin timing — freeing 2 Cortex-A78 Big cores and cutting
+    //   SoC heat with ZERO races. NEVER hook 824FF470 (causes intermittent
+    //   job-buffer race 0x3F800000 at LR=824F9CB4) or 8243DBC0 (Bink deadlock).
+    // - Glacier renders 4x MSAA in 4 vertical predicated-tiling bands (320x720
+    //   x 4 -> 1280x720 swapped-rb): vulkan_msaa_single_sample_storage=true +
+    //   2x1 VRS + FP16 PS + depth copy_image drops GPU clock 1300 -> 864-960
+    //   MHz (57-60C, 0 dropped frames). NEVER enable color_texture_only or
+    //   resolve_copy_image on Glacier (partial compute on swapped-rb -> black).
+    {0x534307E4, "spin_park_guest_functions", "82429858:E0501BCDA04EF77D",
+     "Glacier GPU/sync wait on CPU 3 parks cleanly (824FF470 uses Little mask)"},
+    {0x534307E4, "spin_park_mode", int64_t(1),
+     "adaptive timed park with GPU progress wake for 82429858"},
+    {0x534307E4, "xclipse_little_guest_cpu_mask", int64_t(48),
+     "route spinning auxiliary Glacier workers (Guest CPU 4 & 5) to idle "
+     "Cortex-A55 Little cores, freeing 2 Big cores without altering spin timing"},
+    {0x534307E4, "submit_on_primary_buffer_end", false,
+     "eliminates 12-18 mid-frame submission splits/fr (submissions 18.5 -> 4.0)"},
+    {0x534307E4, "readback_resolve", "none",
+     "skip 26 unused 0-KB UMA resolve readbacks per frame"},
+    {0x534307E4, "occlusion_query", "fake",
+     "avoid HW occlusion query stalls on Xclipse 530"},
+    {0x534307E4, "vulkan_msaa_single_sample_storage", true,
+     "single-sample storage for 4x MSAA 320x720 tiling bands on Xclipse "
+     "(-51% pass cycles, GPU 1300 -> 864-960 MHz @ 57C)",
      IsMesaRadvDriver},
 };
 
@@ -964,6 +1007,17 @@ static constexpr uint32_t kUnrealEngine3Titles[] = {
 };
 
 static const EngineQuirkEntry kUnrealEngine3Quirks[] = {
+    {"a64_unified_fpcr_ftz", true,
+     "UE3 unified FPCR FTZ eliminates serializing msr FPCR flushes and 12-insn "
+     "lfs/stfs mode checks"},
+    {"a64_fast_vmx_estimates", true,
+     "UE3 inline NEON frsqrte+frsqrts / frecpe+frecps for VMX vector math"},
+    {"a64_loop_promote_max_blocks", int64_t(12),
+     "UE3 promotes context regs across multi-branch (<=12 block) culling loops"},
+    {"a64_loop_promote_max_regs", int64_t(10),
+     "UE3 pins up to 10 GPR/VEC context regs per hot loop on ARM64"},
+    {"inline_leaf_max_instructions", int64_t(64),
+     "UE3 inlines medium vector/math leaf helpers to cut call overhead"},
     {"alu_round_toward_zero", false,
      "UE3 vertex math with host rounding (engine-safe default)"},
     {"spirv_vs_relaxed_math", int64_t(1),
@@ -1073,6 +1127,47 @@ static const EngineQuirkEntry kRageEngineQuirks[] = {
      "RAGE 2D texture fetches with host implicit LOD"},
 };
 
+// IO Interactive Glacier Engine [ENG-GLC] (auto-detected via GAME:\XBox2_Def.str
+// or .rdata ZRenderDevice/ZEngineDataBase — no Title ID fallback required).
+// Verified on Mini Ninjas (534307E4, Galaxy A55 / Xclipse 530 RADV, 2026-12-29):
+// keeps color_texture_only=false and resolve_copy_image=false because Glacier's
+// 4-band predicated tiling (320x720 x 4 -> 1280x720 swapped-rb) requires host
+// shared-memory partial compute resolves to stay visible.
+static const EngineQuirkEntry kGlacierEngineQuirks[] = {
+    {"a64_unified_fpcr_ftz", true,
+     "Glacier unified FPCR FTZ eliminates serializing msr FPCR flushes"},
+    {"a64_fast_vmx_estimates", true,
+     "Glacier inline NEON frsqrte+frsqrts / frecpe+frecps for VMX vector math"},
+    {"a64_loop_promote_max_blocks", int64_t(12),
+     "Glacier promotes context regs across multi-branch (<=12 block) loops"},
+    {"a64_loop_promote_max_regs", int64_t(10),
+     "Glacier pins up to 10 GPR/VEC context regs per hot loop on ARM64"},
+    {"inline_leaf_max_instructions", int64_t(64),
+     "Glacier inlines medium leaf math helpers to cut call overhead"},
+    {"shm_unwatch_decay_frames", int64_t(8),
+     "Glacier stabilizes dynamic vertex/index buffer unwatch windows across "
+     "frames"},
+    {"spirv_vs_relaxed_math", int64_t(1),
+     "Glacier skips SM3 zero-multiply emulation in vertex shaders "
+     "(finite-exact)"},
+    {"spirv_texture_implicit_lod", true,
+     "Glacier 2D texture fetches with host implicit LOD"},
+    {"spirv_ps_relaxed_precision", int64_t(2),
+     "Glacier selective FP16 RelaxedPrecision for PS color/lighting on Xclipse",
+     IsMesaRadvDriver},
+    {"vulkan_shading_rate", int64_t(1),
+     "Glacier 2x1 hardware VRS on multisampled 3D scene passes on Xclipse",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_texture_only", true,
+     "Glacier depth resolves stay in promoted textures on Xclipse (color stays "
+     "off to preserve 4-band swapped-rb partial resolves)",
+     IsMesaRadvDriver},
+    {"vulkan_direct_host_resolve_depth_copy_image", true,
+     "Glacier 1x kD24S8 depth resolves copy via hardware vkCmdCopyImage "
+     "(preserves HTILE on Xclipse; -63% depth resolve cycles)",
+     IsMesaRadvDriver},
+};
+
 static const EngineProfile kEngineProfiles[] = {
     {GameEngine::kSource, kSourceEngineTitles, std::size(kSourceEngineTitles),
      kSourceEngineQuirks, std::size(kSourceEngineQuirks)},
@@ -1090,6 +1185,8 @@ static const EngineProfile kEngineProfiles[] = {
      std::size(kCryEngineQuirks)},
     {GameEngine::kRage, nullptr, 0, kRageEngineQuirks,
      std::size(kRageEngineQuirks)},
+    {GameEngine::kGlacier, nullptr, 0, kGlacierEngineQuirks,
+     std::size(kGlacierEngineQuirks)},
 };
 
 static bool EngineProfileMatchesTitle(const EngineProfile& profile,
@@ -1148,9 +1245,8 @@ static const Quirk kHostExactDefaults[] = {
      IsMesaRadvDriver},
 };
 
-static bool CanApplyHostDefault(
-    const Quirk& quirk, const std::unordered_set<std::string>& user_keys) {
-  if (!cvar::ConfigVars || user_keys.count(quirk.cvar) > 0) {
+static bool CanApplyHostDefault(const Quirk& quirk) {
+  if (!cvar::ConfigVars) {
     return false;
   }
   auto it = cvar::ConfigVars->find(quirk.cvar);
@@ -1160,11 +1256,30 @@ static bool CanApplyHostDefault(
   const auto* config_var = static_cast<const cvar::IConfigVar*>(it->second);
   // Respect any higher layer already applied and any non-default global/CLI
   // value explicitly chosen by the user.
-  if (config_var->from_game_config() ||
-      config_var->effective_value() != config_var->default_value()) {
+  const bool cvar_at_default =
+      !config_var->from_game_config() &&
+      config_var->effective_value() == config_var->default_value();
+  std::lock_guard<std::mutex> lock(QuirkStateMutex());
+  return LayerPrecedence().CanApply(
+      quirk.cvar, QuirkLayer::kLayer1HostDefault, cvar_at_default);
+}
+
+// Returns true if Layer 3 (kQuirks) defines an active override for (title_id,
+// cvar), guaranteeing Layer 2 never clobbers a per-title exception even if
+// ApplyDetectedEngine() runs before ApplyDeferredHostQuirks().
+static bool HasActiveTitleQuirkForCvar(uint32_t title_id, const char* cvar) {
+  if (!title_id || !cvar || !cvar[0]) {
     return false;
   }
-  return true;
+  for (const auto& quirk : kQuirks) {
+    if (quirk.title_id != title_id || std::strcmp(quirk.cvar, cvar) != 0) {
+      continue;
+    }
+    if (!quirk.host_condition || quirk.host_condition()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Same path/priority as a per-game config file.
@@ -1206,23 +1321,45 @@ static bool ApplyOne(const Quirk& quirk) {
 }
 
 // Shared Layer-2 applicator used by early Title-ID fallback, deferred host
-// re-evaluation, and dynamic .xex auto-detection.
-static size_t ApplyEngineProfileEntries(
-    const EngineProfile& profile, uint32_t title_id, bool host_only,
-    const std::unordered_set<std::string>& protected_keys,
-    const char* log_prefix) {
+// re-evaluation, and default dynamic .xex auto-detection.
+static size_t ApplyEngineProfileEntries(const EngineProfile& profile,
+                                        uint32_t title_id, bool host_only,
+                                        const char* log_prefix) {
   size_t applied = 0;
   for (size_t i = 0; i < profile.quirk_count; ++i) {
     const auto& entry = profile.quirks[i];
     if (host_only && !entry.host_condition) {
       continue;
     }
-    if (protected_keys.count(entry.cvar) > 0) {
+    if (entry.host_condition && !entry.host_condition()) {
+      continue;
+    }
+    QuirkLayer blocked_by = QuirkLayer::kNone;
+    {
+      std::lock_guard<std::mutex> lock(QuirkStateMutex());
+      if (!LayerPrecedence().CanApply(entry.cvar, QuirkLayer::kLayer2Engine)) {
+        blocked_by = LayerPrecedence().OwnerOf(entry.cvar);
+      }
+    }
+    if (blocked_by != QuirkLayer::kNone) {
+      XELOGI("Skipping engine quirk [{}] '{}' for {:08X}: overridden by {}",
+             GameEngineCode(profile.engine), entry.cvar, title_id,
+             QuirkLayerName(blocked_by));
+      continue;
+    }
+    if (HasActiveTitleQuirkForCvar(title_id, entry.cvar)) {
+      XELOGI("Skipping engine quirk [{}] '{}' for {:08X}: overridden by {}",
+             GameEngineCode(profile.engine), entry.cvar, title_id,
+             QuirkLayerName(QuirkLayer::kLayer3Title));
       continue;
     }
     Quirk q{title_id, entry.cvar, entry.value, entry.note,
             entry.host_condition};
     if (ApplyOne(q)) {
+      {
+        std::lock_guard<std::mutex> lock(QuirkStateMutex());
+        LayerPrecedence().Record(q.cvar, QuirkLayer::kLayer2Engine);
+      }
       XELOGI("{} [{}] ({}) for {:08X}: {} ({})", log_prefix,
              GameEngineCode(profile.engine), GameEngineName(profile.engine),
              title_id, q.cvar, q.note);
@@ -1237,26 +1374,26 @@ size_t Apply(uint32_t title_id) {
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
     g_active_quirk_title_id = title_id;
     g_detected_engine = GameEngine::kUnknown;
-    UserGameConfigKeys().clear();
-    TitleQuirkKeys().clear();
+    LayerPrecedence().Reset();
     AppliedEngineProfiles().clear();
   }
   size_t applied = 0;
-  const std::unordered_set<std::string> no_protected_keys;
-  // Layer 2 (pre-Vulkan Title ID fallback so startup-only RT cvars apply early).
+  // Layer 2 (early Title ID fallback so startup-only RT/CPU cvars apply before
+  // Vulkan/A64 setup; unknown titles are handled by default auto-detection in
+  // ApplyDetectedEngine() right after .xex load).
   for (const auto& profile : kEngineProfiles) {
     if (!EngineProfileMatchesTitle(profile, title_id)) {
       continue;
     }
     applied += ApplyEngineProfileEntries(profile, title_id, /*host_only=*/false,
-                                         no_protected_keys, "Engine quirk");
+                                         "Engine quirk");
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
     AppliedEngineProfiles().insert(static_cast<uint8_t>(profile.engine));
     if (g_detected_engine == GameEngine::kUnknown) {
       g_detected_engine = profile.engine;
     }
   }
-  // Layer 3 (Title ID exceptions — overrides Layer 2).
+  // Layer 3 (Title ID exceptions — strictly overrides Layer 2).
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id) {
       continue;
@@ -1264,7 +1401,7 @@ size_t Apply(uint32_t title_id) {
     if (ApplyOne(quirk)) {
       {
         std::lock_guard<std::mutex> lock(QuirkStateMutex());
-        TitleQuirkKeys().insert(quirk.cvar);
+        LayerPrecedence().Record(quirk.cvar, QuirkLayer::kLayer3Title);
       }
       XELOGI("Game quirk for {:08X}: {} ({})", title_id, quirk.cvar,
              quirk.note);
@@ -1279,28 +1416,28 @@ void RecordUserGameConfigOverride(const char* cvar_name) {
     return;
   }
   std::lock_guard<std::mutex> lock(QuirkStateMutex());
-  UserGameConfigKeys().insert(cvar_name);
+  LayerPrecedence().Record(cvar_name, QuirkLayer::kLayer4UserGameConfig);
 }
 
 size_t ApplyDeferredHostQuirks() {
   uint32_t title_id = 0;
   GameEngine detected_engine = GameEngine::kUnknown;
-  std::unordered_set<std::string> user_keys;
-  std::unordered_set<std::string> title_keys;
   {
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
     title_id = g_active_quirk_title_id;
     detected_engine = g_detected_engine;
-    user_keys = UserGameConfigKeys();
-    title_keys = TitleQuirkKeys();
   }
   size_t applied = 0;
   // Layer 1 (Global / Hardware exact defaults).
   for (const auto& quirk : kHostExactDefaults) {
-    if (!CanApplyHostDefault(quirk, user_keys)) {
+    if (!CanApplyHostDefault(quirk)) {
       continue;
     }
     if (ApplyOne(quirk)) {
+      {
+        std::lock_guard<std::mutex> lock(QuirkStateMutex());
+        LayerPrecedence().Record(quirk.cvar, QuirkLayer::kLayer1HostDefault);
+      }
       XELOGI("Host exact default for {:08X}: {} ({})", title_id, quirk.cvar,
              quirk.note);
       ++applied;
@@ -1311,32 +1448,39 @@ size_t ApplyDeferredHostQuirks() {
   }
   // Layer 2 (deferred host-conditioned engine quirks — applies to both
   // auto-detected engines and Title-ID fallback matches, never beating Layer 3/4).
-  std::unordered_set<std::string> engine_protected = user_keys;
-  engine_protected.insert(title_keys.begin(), title_keys.end());
   for (const auto& profile : kEngineProfiles) {
     if (profile.engine != detected_engine &&
         !EngineProfileMatchesTitle(profile, title_id)) {
       continue;
     }
     applied += ApplyEngineProfileEntries(profile, title_id, /*host_only=*/true,
-                                         engine_protected,
                                          "Deferred host engine quirk");
   }
-  // Layer 3 (deferred host-conditioned Title ID quirks — never beat Layer 4).
+  // Layer 3 (deferred host-conditioned Title ID quirks — overrides Layer 1/2,
+  // never beats Layer 4).
   for (const auto& quirk : kQuirks) {
     if (quirk.title_id != title_id || !quirk.host_condition) {
       continue;
     }
-    if (user_keys.count(quirk.cvar) > 0) {
-      XELOGI("Skipping deferred host quirk '{}' for {:08X}: overridden by "
-             "per-game config file",
-             quirk.cvar, title_id);
+    if (!quirk.host_condition()) {
+      continue;
+    }
+    QuirkLayer blocked_by = QuirkLayer::kNone;
+    {
+      std::lock_guard<std::mutex> lock(QuirkStateMutex());
+      if (!LayerPrecedence().CanApply(quirk.cvar, QuirkLayer::kLayer3Title)) {
+        blocked_by = LayerPrecedence().OwnerOf(quirk.cvar);
+      }
+    }
+    if (blocked_by != QuirkLayer::kNone) {
+      XELOGI("Skipping deferred host quirk '{}' for {:08X}: overridden by {}",
+             quirk.cvar, title_id, QuirkLayerName(blocked_by));
       continue;
     }
     if (ApplyOne(quirk)) {
       {
         std::lock_guard<std::mutex> lock(QuirkStateMutex());
-        TitleQuirkKeys().insert(quirk.cvar);
+        LayerPrecedence().Record(quirk.cvar, QuirkLayer::kLayer3Title);
       }
       XELOGI("Deferred host game quirk for {:08X}: {} ({})", title_id,
              quirk.cvar, quirk.note);
@@ -1351,7 +1495,6 @@ size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
   if (engine == GameEngine::kUnknown) {
     return 0;
   }
-  std::unordered_set<std::string> protected_keys;
   bool already_applied = false;
   {
     std::lock_guard<std::mutex> lock(QuirkStateMutex());
@@ -1360,8 +1503,6 @@ size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
         AppliedEngineProfiles().count(static_cast<uint8_t>(engine)) > 0;
     if (!already_applied) {
       AppliedEngineProfiles().insert(static_cast<uint8_t>(engine));
-      protected_keys = UserGameConfigKeys();
-      protected_keys.insert(TitleQuirkKeys().begin(), TitleQuirkKeys().end());
     }
   }
   if (already_applied) {
@@ -1381,12 +1522,17 @@ size_t ApplyDetectedEngine(uint32_t title_id, GameEngine engine,
          GameEngineCode(engine), GameEngineName(engine),
          reason ? reason : "unknown");
   return ApplyEngineProfileEntries(*profile, title_id, /*host_only=*/false,
-                                   protected_keys, "Auto-detected engine quirk");
+                                   "Auto-detected engine quirk");
 }
 
 GameEngine GetDetectedEngine() {
   std::lock_guard<std::mutex> lock(QuirkStateMutex());
   return g_detected_engine;
+}
+
+uint32_t ActiveTitleId() {
+  std::lock_guard<std::mutex> lock(QuirkStateMutex());
+  return g_active_quirk_title_id;
 }
 
 }  // namespace game_quirks

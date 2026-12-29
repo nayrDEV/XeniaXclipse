@@ -20,6 +20,7 @@ enum class GameEngine : uint8_t {
   kMtFramework = 5,
   kCryEngine = 6,
   kRage = 7,
+  kGlacier = 8,
 };
 
 inline constexpr const char* GameEngineName(GameEngine engine) {
@@ -38,6 +39,8 @@ inline constexpr const char* GameEngineName(GameEngine engine) {
       return "CryEngine";
     case GameEngine::kRage:
       return "RAGE";
+    case GameEngine::kGlacier:
+      return "Glacier Engine";
     case GameEngine::kUnknown:
     default:
       return "Unknown";
@@ -62,6 +65,8 @@ inline constexpr const char* GameEngineCode(GameEngine engine) {
       return "ENG-CRY";
     case GameEngine::kRage:
       return "ENG-RAGE";
+    case GameEngine::kGlacier:
+      return "ENG-GLC";
     case GameEngine::kUnknown:
     default:
       return "ENG-UNK";
@@ -90,6 +95,9 @@ inline constexpr EngineVfsProbe kEngineVfsProbes[] = {
     {GameEngine::kUnrealEngine3, "GAME:\\Engine\\Config\\BaseEngine.ini"},
     {GameEngine::kUnrealEngine3, "GAME:\\Xbox360TOC.txt"},
     {GameEngine::kMtFramework, "GAME:\\nativeXenon"},
+    {GameEngine::kGlacier, "GAME:\\XBox2_Def.str"},
+    {GameEngine::kGlacier, "GAME:\\scenes\\AllLevels"},
+    {GameEngine::kGlacier, "GAME:\\scenes\\frontend.WHD"},
 };
 
 struct EngineTokenSignature {
@@ -143,6 +151,10 @@ inline constexpr EngineBinarySignature kEngineBinarySignatures[] = {
     {GameEngine::kRage, "rage::grcDevice", false},
     {GameEngine::kRage, "grcTextureXenon", false},
     {GameEngine::kRage, "rage::phInst", false},
+    {GameEngine::kGlacier, "ZRenderDevice", false},
+    {GameEngine::kGlacier, "ZEngineDataBase", false},
+    {GameEngine::kGlacier, "ZGeomBuffer", false},
+    {GameEngine::kGlacier, "ZDirect3DDevice", false},
 };
 
 // Cap scan volume per PE section to keep boot overhead strictly bounded (~1-2ms).
