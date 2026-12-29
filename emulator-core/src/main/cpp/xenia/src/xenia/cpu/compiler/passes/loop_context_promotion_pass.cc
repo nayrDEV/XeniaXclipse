@@ -43,7 +43,13 @@ DEFINE_bool(
 DEFINE_int32(
     a64_loop_promote_max_regs, 6,
     "Maximum number of guest context registers promoted per loop "
-    "(clamped to [1, 6]).",
+    "(clamped to [1, 10]).",
+    "CPU");
+
+DEFINE_int32(
+    a64_loop_promote_max_blocks, 4,
+    "Maximum number of basic blocks in a call-free natural loop eligible for "
+    "context register promotion (clamped to [1, 16]).",
     "CPU");
 
 DEFINE_bool(
@@ -239,7 +245,9 @@ bool LoopContextPromotionPass::Run(HIRBuilder* builder) {
   opts.defer_stores_across_memory =
       cvars::a64_loop_promote_defer_stores_across_memory;
   opts.max_regs = static_cast<uint32_t>(
-      std::clamp<int32_t>(cvars::a64_loop_promote_max_regs, 1, 6));
+      std::clamp<int32_t>(cvars::a64_loop_promote_max_regs, 1, 10));
+  opts.max_blocks = static_cast<uint32_t>(
+      std::clamp<int32_t>(cvars::a64_loop_promote_max_blocks, 1, 16));
 
   const auto plans =
       cross_block::SelectPromotableLoops(loop_blocks, kContextLayout, opts);

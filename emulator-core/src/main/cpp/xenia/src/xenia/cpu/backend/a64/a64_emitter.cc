@@ -42,6 +42,7 @@ DECLARE_bool(a64_near_branches);
 DECLARE_bool(a64_direct_calls);
 DECLARE_bool(a64_skip_stack_skew_fixup);
 DECLARE_bool(a64_align_hot_code);
+DECLARE_bool(a64_unified_fpcr_ftz);
 
 DEFINE_bool(
     a64_indirect_call_pic, true,
@@ -1104,59 +1105,26 @@ void A64Emitter::Call(const hir::Instr* instr, GuestFunction* function) {
       code_cache_->HasIndirectionSlot(function->address())) {
     const uint32_t target_guest_addr = function->address();
     const bool is_tail = (instr->flags & hir::CALL_TAIL) != 0;
-    const bool encoded_indirection = code_cache_->encoded_indirection();
     if (!is_tail) {
-      const uint64_t patch_thunk =
-          reinterpret_cast<uint64_t>(backend()->patch_direct_call_thunk());
       const size_t call_idx = pending_direct_calls_.size();
       Label& tail_stub_label = AddToTail(
-          [call_idx, target_guest_addr, patch_thunk, encoded_indirection](
-              A64Emitter& e, Label&) {
+          [call_idx, target_guest_addr](A64Emitter& e, Label&) {
             e.SetPendingDirectCallStubOffset(call_idx, e.getSize());
             Label do_patch;
+            Label go;
             // Entry instruction is patched to NOP if target is > +-128 MiB so
-            // subsequent calls bypass PatchDirectCallThunk via indirection.
+            // subsequent calls bypass PatchDirectCallThunk via shared helper.
             e.CodeGenerator::b(do_patch);
-
-            e.mov(e.w16, target_guest_addr);
-            if (!encoded_indirection) {
-              e.ldr(e.w9, ptr(e.x16, static_cast<uint32_t>(0)));
-            } else {
-              Label external_target;
-              Label indirection_ready;
-
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   indirection_table_base_bias))));
-              e.add(e.x14, e.x14, e.w16, UXTW);
-              e.ldr(e.w9, ptr(e.x14, static_cast<uint32_t>(0)));
-              e.tbnz(e.w9, 31, external_target);
-
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   code_cache_execute_base))));
-              e.add(e.x9, e.x14, e.w9, UXTW);
-              e.CodeGenerator::b(indirection_ready);
-
-              e.L(external_target);
-              e.and_(e.w15, e.w9, A64CodeCache::kIndirectionExternalIndexMask);
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   external_indirection_table_base))));
-              e.lsl(e.x15, e.x15, 3);
-              e.add(e.x14, e.x14, e.x15);
-              e.ldr(e.x9, ptr(e.x14, static_cast<uint32_t>(0)));
-
-              e.L(indirection_ready);
-            }
-            e.br(e.x9);
-
+            e.ldr(e.x9, ptr(e.x19, static_cast<uint32_t>(offsetof(
+                                       A64BackendContext,
+                                       indirection_jump_helper_address))));
+            e.CodeGenerator::b(go);
             e.L(do_patch);
+            e.ldr(e.x9, ptr(e.x19, static_cast<uint32_t>(offsetof(
+                                       A64BackendContext,
+                                       patch_direct_call_thunk_address))));
+            e.L(go);
             e.mov(e.w16, target_guest_addr);
-            e.mov(e.x9, patch_thunk);
             e.br(e.x9);
           });
       ldr(x0, ptr(sp, static_cast<uint32_t>(StackLayout::GUEST_CALL_RET_ADDR)));
@@ -1167,41 +1135,11 @@ void A64Emitter::Call(const hir::Instr* instr, GuestFunction* function) {
           {branch_code_offset, SIZE_MAX, target_guest_addr, function, false});
     } else {
       Label& tail_stub_label = AddToTail(
-          [target_guest_addr, encoded_indirection](A64Emitter& e, Label&) {
+          [target_guest_addr](A64Emitter& e, Label&) {
             e.mov(e.w16, target_guest_addr);
-            if (!encoded_indirection) {
-              e.ldr(e.w9, ptr(e.x16, static_cast<uint32_t>(0)));
-            } else {
-              Label external_target;
-              Label indirection_ready;
-
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   indirection_table_base_bias))));
-              e.add(e.x14, e.x14, e.w16, UXTW);
-              e.ldr(e.w9, ptr(e.x14, static_cast<uint32_t>(0)));
-              e.tbnz(e.w9, 31, external_target);
-
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   code_cache_execute_base))));
-              e.add(e.x9, e.x14, e.w9, UXTW);
-              e.CodeGenerator::b(indirection_ready);
-
-              e.L(external_target);
-              e.and_(e.w15, e.w9, A64CodeCache::kIndirectionExternalIndexMask);
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   external_indirection_table_base))));
-              e.lsl(e.x15, e.x15, 3);
-              e.add(e.x14, e.x14, e.x15);
-              e.ldr(e.x9, ptr(e.x14, static_cast<uint32_t>(0)));
-
-              e.L(indirection_ready);
-            }
+            e.ldr(e.x9, ptr(e.x19, static_cast<uint32_t>(offsetof(
+                                       A64BackendContext,
+                                       indirection_jump_helper_address))));
             e.br(e.x9);
           });
       PopStackpoint();
@@ -1341,14 +1279,10 @@ void A64Emitter::CallIndirect(const hir::Instr* instr, int reg_index) {
     const size_t pic_idx = pending_indirect_call_pics_.size();
     const bool dynamic_code = processor()->dynamic_code_enabled();
     const bool encoded_indirection = code_cache_->encoded_indirection();
-    const uint64_t patch_pic_thunk =
-        reinterpret_cast<uint64_t>(backend()->patch_indirect_call_pic_thunk());
-    const uint64_t resolve_thunk =
-        reinterpret_cast<uint64_t>(backend()->resolve_function_thunk());
 
     Label& pic_fallback_lookup = AddToTail(
-        [pic_idx, &pic_done, is_tail_call, dynamic_code, encoded_indirection,
-         resolve_thunk](A64Emitter& e, Label&) {
+        [pic_idx, &pic_done, is_tail_call, dynamic_code, encoded_indirection](
+            A64Emitter& e, Label&) {
           e.SetPendingIndirectCallPicFallbackOffset(pic_idx, e.getSize());
           Label* target_ready = nullptr;
           if (dynamic_code) {
@@ -1395,51 +1329,16 @@ void A64Emitter::CallIndirect(const hir::Instr* instr, int reg_index) {
             e.EmitDynamicCallLookup(is_tail_call);
             e.L(*target_ready);
           } else {
-            Label uncovered;
-            Label slot_ready;
-            if (e.code_cache_->indirection_guest_base() == 0x80000000u &&
-                e.code_cache_->indirection_guest_size() == 0x1FFFFFFFu) {
-              e.eor(e.w14, e.w16, 0x80000000u);
-              e.tst(e.w14, 0xE0000000u);
-              e.b_near(NE, uncovered);
-            } else {
-              e.mov(e.w14, e.code_cache_->indirection_guest_base());
-              e.sub(e.w14, e.w16, e.w14);
-              e.mov(e.w15, e.code_cache_->indirection_guest_size());
-              e.cmp(e.w14, e.w15);
-              e.b_near(HS, uncovered);
+            if (!is_tail_call) {
+              e.ldr(e.x0, ptr(e.sp, static_cast<uint32_t>(
+                                        StackLayout::GUEST_CALL_RET_ADDR)));
+              e.adr(e.x30, pic_done);
             }
-            if (!encoded_indirection) {
-              e.ldr(e.w9, ptr(e.x16, static_cast<uint32_t>(0)));
-            } else {
-              Label external_target;
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   indirection_table_base_bias))));
-              e.add(e.x14, e.x14, e.w16, UXTW);
-              e.ldr(e.w9, ptr(e.x14, static_cast<uint32_t>(0)));
-              e.tbnz(e.w9, 31, external_target);
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   code_cache_execute_base))));
-              e.add(e.x9, e.x14, e.w9, UXTW);
-              e.CodeGenerator::b(slot_ready);
-              e.L(external_target);
-              e.and_(e.w15, e.w9, A64CodeCache::kIndirectionExternalIndexMask);
-              e.ldr(e.x14,
-                    ptr(e.x19, static_cast<uint32_t>(offsetof(
-                                   A64BackendContext,
-                                   external_indirection_table_base))));
-              e.lsl(e.x15, e.x15, 3);
-              e.add(e.x14, e.x14, e.x15);
-              e.ldr(e.x9, ptr(e.x14, static_cast<uint32_t>(0)));
-            }
-            e.CodeGenerator::b(slot_ready);
-            e.L(uncovered);
-            e.mov(e.x9, resolve_thunk);
-            e.L(slot_ready);
+            e.ldr(e.x9, ptr(e.x19, static_cast<uint32_t>(offsetof(
+                                       A64BackendContext,
+                                       indirection_jump_helper_address))));
+            e.br(e.x9);
+            return;
           }
           if (!is_tail_call) {
             e.ldr(e.x0, ptr(e.sp, static_cast<uint32_t>(
@@ -1450,13 +1349,15 @@ void A64Emitter::CallIndirect(const hir::Instr* instr, int reg_index) {
         });
 
     Label& pic_miss_stub = AddToTail(
-        [&gate_label, &pic_done, is_tail_call, patch_pic_thunk](A64Emitter& e,
-                                                                Label&) {
+        [&gate_label, &pic_done, is_tail_call](A64Emitter& e, Label&) {
           if (!is_tail_call) {
             e.adr(e.x30, pic_done);
           }
           e.adr(e.x17, gate_label);
-          e.mov(e.x9, patch_pic_thunk);
+          e.ldr(e.x9,
+                ptr(e.x19, static_cast<uint32_t>(offsetof(
+                               A64BackendContext,
+                               patch_indirect_call_pic_thunk_address))));
           e.br(e.x9);
         });
 
@@ -2330,6 +2231,10 @@ void A64Emitter::ScanFpcrEdges(hir::HIRBuilder* builder) {
 }
 
 bool A64Emitter::ChangeFpcrMode(FPCRMode new_mode, bool already_set) {
+  if (cvars::a64_unified_fpcr_ftz) {
+    fpcr_tracker_.set_mode(new_mode);
+    return false;
+  }
   if (fpcr_tracker_.mode() == new_mode) {
     return false;
   }
@@ -2544,14 +2449,13 @@ void A64Emitter::PushStackpoint() {
   mov(x10, sp);
   str(x10, ptr(x8, static_cast<uint32_t>(
                        offsetof(A64BackendStackpoint, host_stack_))));
-  // Store guest r1 (32-bit).
+  // Store guest r1 (32-bit) and guest LR (32-bit) in a single stp.
+  static_assert(offsetof(A64BackendStackpoint, guest_return_address_) ==
+                offsetof(A64BackendStackpoint, guest_stack_) + 4);
   ldr(w10, ptr(x20, static_cast<int32_t>(offsetof(ppc::PPCContext, r[1]))));
-  str(w10, ptr(x8, static_cast<uint32_t>(
-                       offsetof(A64BackendStackpoint, guest_stack_))));
-  // Store guest LR (32-bit).
-  ldr(w10, ptr(x20, static_cast<int32_t>(offsetof(ppc::PPCContext, lr))));
-  str(w10, ptr(x8, static_cast<uint32_t>(
-                       offsetof(A64BackendStackpoint, guest_return_address_))));
+  ldr(w11, ptr(x20, static_cast<int32_t>(offsetof(ppc::PPCContext, lr))));
+  stp(w10, w11, ptr(x8, static_cast<int32_t>(
+                            offsetof(A64BackendStackpoint, guest_stack_))));
 
   // Increment depth.
   add(w9, w9, 1);
@@ -2601,9 +2505,11 @@ void A64Emitter::EnsureSynchronizedGuestAndHostStack() {
         AddToTail([&return_from_sync](A64Emitter& e, Label& lbl) {
           //   x8 = return address (where to resume after fixup)
           e.adr(e.x8, return_from_sync);
-          e.mov(e.x10,
-                reinterpret_cast<uint64_t>(
-                    e.backend()->synchronize_guest_and_host_stack_helper()));
+          e.ldr(e.x10,
+                ptr(e.x19,
+                    static_cast<uint32_t>(offsetof(
+                        A64BackendContext,
+                        synchronize_guest_and_host_stack_helper_address))));
           e.br(e.x10);
         });
     cbnz(w16, sync_label);

@@ -178,6 +178,14 @@ struct A64BackendContext {
   // without GuestToHostThunk; avoids per-call-site polynomial bloat).
   uint64_t vmx_pow2_helper_address;
   uint64_t vmx_log2_helper_address;
+  // Shared call/sync helpers cached in backend context so cold call stubs load
+  // them in one 4-byte ldr instead of 12-byte movz/movk sequences or repeated
+  // 60-byte encoded indirection table lookups (dramatically shrinks L1 I-cache
+  // footprint of hot functions).
+  uint64_t patch_direct_call_thunk_address;
+  uint64_t patch_indirect_call_pic_thunk_address;
+  uint64_t synchronize_guest_and_host_stack_helper_address;
+  uint64_t indirection_jump_helper_address;
   // The encoded indirection table (A64CodeCache), the same way: its bias,
   // the code cache base and the external side table.
   uint64_t indirection_table_base_bias;
@@ -273,6 +281,7 @@ class A64Backend : public Backend {
   void* synchronize_guest_and_host_stack_helper() const {
     return synchronize_guest_and_host_stack_helper_;
   }
+  void* indirection_jump_helper() const { return indirection_jump_helper_; }
   void* vrsqrtefp_scalar_helper() const { return vrsqrtefp_scalar_helper_; }
   void* vrsqrtefp_vector_helper() const { return vrsqrtefp_vector_helper_; }
   void* frsqrte_helper() const { return frsqrte_helper_; }
@@ -377,6 +386,7 @@ class A64Backend : public Backend {
   void* patch_indirect_call_pic_thunk_ = nullptr;
   void* reemit_without_stack_skew_thunk_ = nullptr;
   void* synchronize_guest_and_host_stack_helper_ = nullptr;
+  void* indirection_jump_helper_ = nullptr;
   void* return_to_host_helper_ = nullptr;
   void* dynamic_return_site_helper_ = nullptr;
   void* vrsqrtefp_scalar_helper_ = nullptr;

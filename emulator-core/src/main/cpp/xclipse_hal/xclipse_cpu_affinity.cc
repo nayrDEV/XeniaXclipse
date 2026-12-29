@@ -84,8 +84,12 @@ const CpuClusterLayout& GetCpuClusterLayout() {
   return layout;
 }
 
-bool ShouldPinGuestCpuToBigCores(int cpu_index, const CpuClusterLayout& layout) {
+bool ShouldPinGuestCpuToBigCores(int cpu_index, const CpuClusterLayout& layout,
+                                 uint32_t little_cpu_mask) {
   if (cpu_index < 0 || layout.big_prime_cores.empty()) {
+    return false;
+  }
+  if (cpu_index < 32 && (little_cpu_mask & (1u << cpu_index)) != 0) {
     return false;
   }
   if (layout.big_prime_cores.size() >= 4) {

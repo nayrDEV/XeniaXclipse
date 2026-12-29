@@ -89,6 +89,13 @@ DEFINE_int32(
     "set 10 to restore legacy low-priority background I/O. Overridable on "
     "Android via debug.xendroid.guest_io_nice (read once and cached).",
     "Kernel");
+DEFINE_int32(
+    xclipse_little_guest_cpu_mask, 0,
+    "Bitmask of Xbox 360 guest CPUs (0..5) to route to Exynos Little cores "
+    "instead of Big cores (e.g. 48 = 0x30 routes spinning auxiliary worker "
+    "CPUs 4 & 5 to idle Cortex-A55 cores, freeing Big cores without altering "
+    "guest spin timing).",
+    "Kernel");
 
 namespace xe {
 namespace kernel {
@@ -2306,10 +2313,18 @@ void GuestScheduler::RereadyBlocked(int cpu_index, bool poked) {
 
 void GuestScheduler::RunLoop(int cpu_index) {
 #if defined(__ANDROID__)
-  if (xclipse_hal::IsXclipseHost() &&
-      xclipse_hal::ShouldPinGuestCpuToBigCores(
-          cpu_index, xclipse_hal::GetCpuClusterLayout())) {
-    xclipse_hal::PinCurrentThreadToBigCores();
+  if (xclipse_hal::IsXclipseHost()) {
+    const auto& layout = xclipse_hal::GetCpuClusterLayout();
+    const uint32_t little_mask =
+        cvars::xclipse_little_guest_cpu_mask > 0
+            ? static_cast<uint32_t>(cvars::xclipse_little_guest_cpu_mask)
+            : 0u;
+    if (xclipse_hal::ShouldPinGuestCpuToBigCores(cpu_index, layout,
+                                                 little_mask)) {
+      xclipse_hal::PinCurrentThreadToBigCores();
+    } else if (!layout.little_cores.empty()) {
+      xclipse_hal::PinCurrentThreadToLittleCores();
+    }
   }
 #endif
   t_current_cpu = cpu_index;

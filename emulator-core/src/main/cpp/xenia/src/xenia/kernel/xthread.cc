@@ -44,6 +44,7 @@ DEFINE_bool(ignore_thread_priorities, true,
 UPDATE_from_bool(ignore_thread_priorities, 2026, 4, 9, 12, true);
 DEFINE_bool(ignore_thread_affinities, true,
             "Ignores game-specified thread affinities.", "Kernel");
+DECLARE_int32(xclipse_little_guest_cpu_mask);
 
 DEFINE_bool(
     precise_guest_delays, true,
@@ -565,13 +566,21 @@ X_STATUS XThread::Create() {
         kernel_state()->guest_scheduler()->cpu_tid_registry().RegisterTid(
             static_cast<int32_t>(xe::threading::current_thread_system_id()));
       }
-      // Mirror GuestScheduler's big-core pinning when running guest threads
+      // Mirror GuestScheduler's big/little pinning when running guest threads
       // as host OS threads (guest_scheduler = false), so hot game/render
-      // threads are not stranded on in-order little cores on Exynos/Xclipse.
-      if (guest_thread_ && xclipse_hal::IsXclipseHost() &&
-          xclipse_hal::ShouldPinGuestCpuToBigCores(
-              active_cpu(), xclipse_hal::GetCpuClusterLayout())) {
-        xclipse_hal::PinCurrentThreadToBigCores();
+      // threads stay on Big cores while masked auxiliary CPUs use Little cores.
+      if (guest_thread_ && xclipse_hal::IsXclipseHost()) {
+        const auto& layout = xclipse_hal::GetCpuClusterLayout();
+        const uint32_t little_mask =
+            cvars::xclipse_little_guest_cpu_mask > 0
+                ? static_cast<uint32_t>(cvars::xclipse_little_guest_cpu_mask)
+                : 0u;
+        if (xclipse_hal::ShouldPinGuestCpuToBigCores(active_cpu(), layout,
+                                                     little_mask)) {
+          xclipse_hal::PinCurrentThreadToBigCores();
+        } else if (!layout.little_cores.empty()) {
+          xclipse_hal::PinCurrentThreadToLittleCores();
+        }
       }
 
 #if XE_PLATFORM_LINUX || XE_PLATFORM_ANDROID || XE_PLATFORM_MAC

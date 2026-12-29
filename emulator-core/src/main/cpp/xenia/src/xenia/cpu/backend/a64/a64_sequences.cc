@@ -34,6 +34,7 @@
 #include "xenia/cpu/ppc/ppc_context.h"
 
 DECLARE_bool(a64_codegen_peepholes);
+DECLARE_bool(a64_unified_fpcr_ftz);
 
 DEFINE_bool(
     a64_fast_vmx_estimates, false,
@@ -5134,6 +5135,10 @@ EMITTER_OPCODE_TABLE(OPCODE_LOG2, LOG2_F32, LOG2_F64, LOG2_V128);
 // the second test only has to run once the first one says the result is
 // infinite. Takes the result in s0 and the sum in d1; clobbers v2, v3 and x17.
 static void EmitDotProductResult(A64Emitter& e, int dest_idx) {
+  if (!cvars::a64_vmx_nan_fixup) {
+    e.dup(VReg(dest_idx).s4, VReg(0).s4[0]);
+    return;
+  }
   auto& done = e.NewCachedLabel();
   auto& non_finite = e.AddToTail([&done](A64Emitter& e, Xbyak_aarch64::Label&) {
     // Already NaN -> keep s0 as-is.
@@ -5247,6 +5252,9 @@ struct SET_ROUNDING_MODE
 
     if (i.src1.is_constant) {
       uint32_t fpcr_val = kGuestFpcrTable[i.src1.constant() & 7];
+      if (cvars::a64_unified_fpcr_ftz) {
+        fpcr_val |= DEFAULT_VMX_FPCR;
+      }
       e.mov(e.x0, static_cast<uint64_t>(fpcr_val));
       EmitWriteFpcrIfChanged(e);
       // Cache in backend context.
@@ -5271,6 +5279,9 @@ struct SET_ROUNDING_MODE
       e.mov(e.x0, reinterpret_cast<uint64_t>(kGuestFpcrTable));
       e.and_(e.w1, i.src1, 7);
       e.ldr(e.w0, Xbyak_aarch64::ptr(e.x0, e.x1, Xbyak_aarch64::LSL, 2));
+      if (cvars::a64_unified_fpcr_ftz) {
+        e.orr(e.w0, e.w0, DEFAULT_VMX_FPCR);
+      }
       // Write FPCR if different from current hardware FPCR.
       EmitWriteFpcrIfChanged(e);
       // Cache in backend context.
@@ -5533,37 +5544,47 @@ struct SINGLE_BITS_TO_DOUBLE
   static void Emit(A64Emitter& e, const EmitArgType& i) {
     // Widening is exact, so the rounding mode does not matter, and FZ flushes
     // only a denormal: outside the Fpu mode a denormal is widened in the tail.
+    const bool check_mode = !cvars::a64_unified_fpcr_ftz && !i.src1.is_constant &&
+                            e.fpcr_mode() != FPCRMode::Fpu;
     WReg src = e.w0;
-    auto& done = e.NewCachedLabel();
     if (i.src1.is_constant) {
       e.ChangeFpcrMode(FPCRMode::Fpu);
       e.mov(e.w0, static_cast<uint64_t>(uint32_t(i.src1.constant())));
     } else {
       src = WReg(i.src1.reg().getIdx());
-      if (e.fpcr_mode() != FPCRMode::Fpu) {
-        const DReg dest = i.dest;
-        BranchIfDenormalSingle(
-            e, src, AddFpuModeTail(e, done, [src, dest](A64Emitter& e) {
-              e.fmov(e.s0, src);
-              e.fcvt(dest, e.s0);
-            }));
-      }
+    }
+    if (!cvars::a64_fpu_nan_fixup && !check_mode) {
+      e.fmov(e.s0, src);
+      e.fcvt(i.dest, e.s0);
+      return;
+    }
+    auto& done = e.NewCachedLabel();
+    if (check_mode) {
+      const DReg dest = i.dest;
+      BranchIfDenormalSingle(
+          e, src, AddFpuModeTail(e, done, [src, dest](A64Emitter& e) {
+            e.fmov(e.s0, src);
+            e.fcvt(dest, e.s0);
+          }));
     }
     e.fmov(e.s0, src);
     e.fcvt(i.dest, e.s0);
-    e.fcmp(e.s0, e.s0);
-    const uint32_t dest_index = i.dest.reg().getIdx();
-    const uint32_t src_index = src.getIdx();
-    auto& nan_fix = e.AddToTail([&done, dest_index, src_index](
-                                    A64Emitter& e, Xbyak_aarch64::Label& lbl) {
-      // The double's quiet bit (51) <- the single's (22).
-      e.fmov(e.x16, DReg(dest_index));
-      e.ubfx(e.w17, WReg(src_index), 22, 1);
-      e.bfi(e.x16, e.x17, 51, 1);
-      e.fmov(DReg(dest_index), e.x16);
-      e.b(done);
-    });
-    e.b(VS, nan_fix);
+    if (cvars::a64_fpu_nan_fixup) {
+      e.fcmp(e.s0, e.s0);
+      const uint32_t dest_index = i.dest.reg().getIdx();
+      const uint32_t src_index = src.getIdx();
+      auto& nan_fix = e.AddToTail([&done, dest_index, src_index](
+                                      A64Emitter& e,
+                                      Xbyak_aarch64::Label& lbl) {
+        // The double's quiet bit (51) <- the single's (22).
+        e.fmov(e.x16, DReg(dest_index));
+        e.ubfx(e.w17, WReg(src_index), 22, 1);
+        e.bfi(e.x16, e.x17, 51, 1);
+        e.fmov(DReg(dest_index), e.x16);
+        e.b(done);
+      });
+      e.b(VS, nan_fix);
+    }
     e.L(done);
   }
 };
@@ -5574,7 +5595,8 @@ struct SINGLE_BITS_TO_DOUBLE_F32
     : Sequence<SINGLE_BITS_TO_DOUBLE_F32,
                I<OPCODE_SINGLE_BITS_TO_DOUBLE, F64Op, F32Op>> {
   static void Emit(A64Emitter& e, const EmitArgType& i) {
-    auto& done = e.NewCachedLabel();
+    const bool check_mode = !cvars::a64_unified_fpcr_ftz && !i.src1.is_constant &&
+                            e.fpcr_mode() != FPCRMode::Fpu;
     SReg src = e.s0;
     if (i.src1.is_constant) {
       e.ChangeFpcrMode(FPCRMode::Fpu);
@@ -5583,33 +5605,41 @@ struct SINGLE_BITS_TO_DOUBLE_F32
       e.fmov(e.s0, e.w0);
     } else {
       src = SReg(i.src1.reg().getIdx());
-      if (e.fpcr_mode() != FPCRMode::Fpu) {
-        const DReg dest = i.dest;
-        e.fmov(e.w16, src);
-        BranchIfDenormalSingle(
-            e, e.w16, AddFpuModeTail(e, done, [src, dest](A64Emitter& e) {
-              e.fcvt(dest, src);
-            }));
-      }
     }
-    // Test for a NaN first: the destination may be the source's register,
-    // and the fixup needs the single's quiet bit, so the tail widens a NaN
-    // itself.
-    const uint32_t dest_index = i.dest.reg().getIdx();
-    const uint32_t src_index = src.getIdx();
-    auto& nan_fix = e.AddToTail([&done, dest_index, src_index](
-                                    A64Emitter& e, Xbyak_aarch64::Label& lbl) {
-      // The double's quiet bit (51) <- the single's (22).
-      e.fmov(e.w17, SReg(src_index));
-      e.fcvt(DReg(dest_index), SReg(src_index));
-      e.fmov(e.x16, DReg(dest_index));
-      e.ubfx(e.w17, e.w17, 22, 1);
-      e.bfi(e.x16, e.x17, 51, 1);
-      e.fmov(DReg(dest_index), e.x16);
-      e.b(done);
-    });
-    e.fcmp(src, src);
-    e.b(VS, nan_fix);
+    if (!cvars::a64_fpu_nan_fixup && !check_mode) {
+      e.fcvt(i.dest, src);
+      return;
+    }
+    auto& done = e.NewCachedLabel();
+    if (check_mode) {
+      const DReg dest = i.dest;
+      e.fmov(e.w16, src);
+      BranchIfDenormalSingle(
+          e, e.w16, AddFpuModeTail(e, done, [src, dest](A64Emitter& e) {
+            e.fcvt(dest, src);
+          }));
+    }
+    if (cvars::a64_fpu_nan_fixup) {
+      // Test for a NaN first: the destination may be the source's register,
+      // and the fixup needs the single's quiet bit, so the tail widens a NaN
+      // itself.
+      const uint32_t dest_index = i.dest.reg().getIdx();
+      const uint32_t src_index = src.getIdx();
+      auto& nan_fix = e.AddToTail([&done, dest_index, src_index](
+                                      A64Emitter& e,
+                                      Xbyak_aarch64::Label& lbl) {
+        // The double's quiet bit (51) <- the single's (22).
+        e.fmov(e.w17, SReg(src_index));
+        e.fcvt(DReg(dest_index), SReg(src_index));
+        e.fmov(e.x16, DReg(dest_index));
+        e.ubfx(e.w17, e.w17, 22, 1);
+        e.bfi(e.x16, e.x17, 51, 1);
+        e.fmov(DReg(dest_index), e.x16);
+        e.b(done);
+      });
+      e.fcmp(src, src);
+      e.b(VS, nan_fix);
+    }
     e.fcvt(i.dest, src);
     e.L(done);
   }
@@ -5639,22 +5669,30 @@ struct DOUBLE_TO_SINGLE_BITS
     } else {
       src = DReg(i.src1.reg().getIdx());
     }
+    const bool check_mode = !cvars::a64_unified_fpcr_ftz && !i.src1.is_constant &&
+                            e.fpcr_mode() != FPCRMode::Fpu;
     e.fcvt(e.s0, src);
     e.fmov(i.dest, e.s0);
-    e.fcmp(src, src);
+    if (!cvars::a64_fpu_nan_fixup && !check_mode) {
+      return;
+    }
     auto& done = e.NewCachedLabel();
-    const uint32_t dest_index = i.dest.reg().getIdx();
-    const uint32_t src_index = src.getIdx();
-    auto& nan_fix = e.AddToTail([&done, dest_index, src_index](
-                                    A64Emitter& e, Xbyak_aarch64::Label& lbl) {
-      // The single's quiet bit (22) <- the double's (51).
-      e.fmov(e.x16, DReg(src_index));
-      e.ubfx(e.x16, e.x16, 51, 1);
-      e.bfi(WReg(dest_index), e.w16, 22, 1);
-      e.b(done);
-    });
-    e.b(VS, nan_fix);
-    if (!i.src1.is_constant && e.fpcr_mode() != FPCRMode::Fpu) {
+    if (cvars::a64_fpu_nan_fixup) {
+      e.fcmp(src, src);
+      const uint32_t dest_index = i.dest.reg().getIdx();
+      const uint32_t src_index = src.getIdx();
+      auto& nan_fix = e.AddToTail([&done, dest_index, src_index](
+                                      A64Emitter& e,
+                                      Xbyak_aarch64::Label& lbl) {
+        // The single's quiet bit (22) <- the double's (51).
+        e.fmov(e.x16, DReg(src_index));
+        e.ubfx(e.x16, e.x16, 51, 1);
+        e.bfi(WReg(dest_index), e.w16, 22, 1);
+        e.b(done);
+      });
+      e.b(VS, nan_fix);
+    }
+    if (check_mode) {
       const WReg dest = i.dest;
       auto& in_fpu = AddFpuModeTail(e, done, [src, dest](A64Emitter& e) {
         e.fcvt(e.s0, src);
@@ -5691,9 +5729,13 @@ struct DOUBLE_TO_SINGLE_BITS_F32
     } else {
       src = DReg(i.src1.reg().getIdx());
     }
-    const bool check_mode =
-        !i.src1.is_constant && e.fpcr_mode() != FPCRMode::Fpu;
+    const bool check_mode = !cvars::a64_unified_fpcr_ftz && !i.src1.is_constant &&
+                            e.fpcr_mode() != FPCRMode::Fpu;
     const uint32_t dest_index = i.dest.reg().getIdx();
+    if (!cvars::a64_fpu_nan_fixup && !check_mode) {
+      e.fcvt(SReg(dest_index), src);
+      return;
+    }
     const uint32_t src_index = src.getIdx();
     // The mode check below reads the double after the narrowing, so narrow
     // into v2 if the result shares the double's register.
@@ -5701,21 +5743,24 @@ struct DOUBLE_TO_SINGLE_BITS_F32
         check_mode && dest_index == src_index ? 2 : dest_index;
     const SReg out(out_index);
     auto& done = e.NewCachedLabel();
-    // Test for a NaN first so the tail can read the double before narrowing
-    // it into a register that may be the double's.
-    auto& nan_fix = e.AddToTail([&done, out_index, src_index](
-                                    A64Emitter& e, Xbyak_aarch64::Label& lbl) {
-      // The single's quiet bit (22) <- the double's (51).
-      e.fmov(e.x16, DReg(src_index));
-      e.fcvt(SReg(out_index), DReg(src_index));
-      e.ubfx(e.x16, e.x16, 51, 1);
-      e.fmov(e.w17, SReg(out_index));
-      e.bfi(e.w17, e.w16, 22, 1);
-      e.fmov(SReg(out_index), e.w17);
-      e.b(done);
-    });
-    e.fcmp(src, src);
-    e.b(VS, nan_fix);
+    if (cvars::a64_fpu_nan_fixup) {
+      // Test for a NaN first so the tail can read the double before narrowing
+      // it into a register that may be the double's.
+      auto& nan_fix = e.AddToTail([&done, out_index, src_index](
+                                      A64Emitter& e,
+                                      Xbyak_aarch64::Label& lbl) {
+        // The single's quiet bit (22) <- the double's (51).
+        e.fmov(e.x16, DReg(src_index));
+        e.fcvt(SReg(out_index), DReg(src_index));
+        e.ubfx(e.x16, e.x16, 51, 1);
+        e.fmov(e.w17, SReg(out_index));
+        e.bfi(e.w17, e.w16, 22, 1);
+        e.fmov(SReg(out_index), e.w17);
+        e.b(done);
+      });
+      e.fcmp(src, src);
+      e.b(VS, nan_fix);
+    }
     e.fcvt(out, src);
     if (check_mode) {
       auto& in_fpu = AddFpuModeTail(
@@ -5762,7 +5807,8 @@ struct TOSINGLE : Sequence<TOSINGLE, I<OPCODE_TO_SINGLE, F64Op, F64Op>> {
     // NaN sign is already correct from upstream arithmetic (EmitFmaWithPpcNan
     // etc.) or fneg.  fcvt with DN=0 preserves NaN sign, so no fixup needed.
     e.fcvt(e.s0, src);
-    if (i.src1.is_constant || e.fpcr_mode() == FPCRMode::Fpu) {
+    if (cvars::a64_unified_fpcr_ftz || i.src1.is_constant ||
+        e.fpcr_mode() == FPCRMode::Fpu) {
       e.fcvt(i.dest, e.s0);
       return;
     }

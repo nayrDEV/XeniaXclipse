@@ -118,6 +118,12 @@ void TestCpuPartitioning() {
   assert(!ShouldPinGuestCpuToBigCores(2, small_big));
   assert(!ShouldPinGuestCpuToBigCores(5, small_big));
   assert(!ShouldPinGuestCpuToBigCores(-1, a55));
+  // Explicit little_cpu_mask routes selected auxiliary CPUs (e.g. 4 & 5 = 0x30)
+  // to Little cores while preserving Big-core pinning for CPUs 0..3.
+  assert(ShouldPinGuestCpuToBigCores(0, a55, 0x30u));
+  assert(ShouldPinGuestCpuToBigCores(3, a55, 0x30u));
+  assert(!ShouldPinGuestCpuToBigCores(4, a55, 0x30u));
+  assert(!ShouldPinGuestCpuToBigCores(5, a55, 0x30u));
 }
 
 }  // namespace

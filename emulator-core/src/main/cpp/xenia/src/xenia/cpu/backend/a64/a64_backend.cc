@@ -77,7 +77,17 @@ DECLARE_bool(a64_log_ra_stats);
 DECLARE_bool(a64_perf_map);
 DECLARE_bool(a64_omit_branch_context_barrier);
 DECLARE_bool(a64_loop_context_promotion);
+DECLARE_int32(a64_loop_promote_max_blocks);
+DECLARE_int32(a64_loop_promote_max_regs);
 DECLARE_bool(collapse_memory_delay_spins);
+
+DEFINE_bool(
+    a64_unified_fpcr_ftz, false,
+    "Keep guest scalar FPU and VMX in a unified FTZ (FZ=1) FPCR mode, "
+    "eliminating serializing msr FPCR pipeline flushes on FPU<->VMX switches, "
+    "calls, and returns, plus skipping VMX-mode denormal checks on lfs/stfs/"
+    "frsp. Overridable on Android via debug.xendroid.a64_unified_fpcr_ftz=0|1.",
+    "CPU");
 DECLARE_bool(a64_codegen_peepholes);
 
 DECLARE_bool(record_mmio_access_exceptions);
@@ -184,6 +194,7 @@ class A64HelperEmitter : public A64Emitter {
   ResolveFunctionThunk EmitResolveFunctionThunk();
   void* EmitPatchDirectCallThunk();
   void* EmitPatchIndirectCallPicThunk();
+  void* EmitIndirectionJumpHelper();
   void* EmitReemitWithoutStackSkewThunk();
   void* EmitGuestAndHostSynchronizeStackHelper();
   void* EmitReturnToHostHelper();
@@ -899,6 +910,98 @@ void* A64HelperEmitter::EmitPatchDirectCallThunk() {
       code_offsets.prolog_stack_alloc - code_offsets.prolog;
   func_info.stack_size = thunk_stack;
   func_info.lr_save_offset = 0x058;  // stp x29, x30, [sp, #0x50]
+
+  return Emplace(func_info);
+}
+
+// --------------------------------------------------------------------------
+// IndirectionJumpHelper
+// --------------------------------------------------------------------------
+// Shared out-of-line encoded indirection table lookup + jump, eliminating
+// 60-90 bytes of duplicated cold tail stub code at every direct/indirect call
+// site and shrinking the L1 I-cache footprint of hot functions.
+// Inputs:
+//   w16 = guest PPC target address
+//   x19 = A64BackendContext*
+//   x0 / x30 / sp already prepared for target function entry.
+// Clobbers: x9, x14, x15.
+void* A64HelperEmitter::EmitIndirectionJumpHelper() {
+  struct {
+    size_t prolog;
+    size_t prolog_stack_alloc;
+    size_t body;
+    size_t epilog;
+    size_t tail;
+  } code_offsets = {};
+
+  code_offsets.prolog = getSize();
+  code_offsets.prolog_stack_alloc = getSize();
+  code_offsets.body = getSize();
+
+  const auto* cc = backend()->code_cache();
+  const bool encoded = cc && cc->encoded_indirection();
+  const uint64_t resolve_thunk =
+      reinterpret_cast<uint64_t>(backend()->resolve_function_thunk());
+
+  Xbyak_aarch64::Label uncovered;
+  Xbyak_aarch64::Label slot_ready;
+  if (cc && cc->indirection_guest_base() == 0x80000000u &&
+      cc->indirection_guest_size() == 0x1FFFFFFFu) {
+    eor(w14, w16, 0x80000000u);
+    tst(w14, 0xE0000000u);
+    b(Xbyak_aarch64::NE, uncovered);
+  } else if (cc) {
+    mov(w14, cc->indirection_guest_base());
+    sub(w14, w16, w14);
+    mov(w15, cc->indirection_guest_size());
+    cmp(w14, w15);
+    b(Xbyak_aarch64::HS, uncovered);
+  }
+
+  if (!encoded) {
+    ldr(w9, ptr(x16, static_cast<uint32_t>(0)));
+  } else {
+    Xbyak_aarch64::Label external_target;
+    ldr(x14, ptr(x19, static_cast<uint32_t>(offsetof(
+                          A64BackendContext, indirection_table_base_bias))));
+    add(x14, x14, w16, Xbyak_aarch64::UXTW);
+    ldr(w9, ptr(x14, static_cast<uint32_t>(0)));
+    tbnz(w9, 31, external_target);
+
+    ldr(x14, ptr(x19, static_cast<uint32_t>(offsetof(
+                          A64BackendContext, code_cache_execute_base))));
+    add(x9, x14, w9, Xbyak_aarch64::UXTW);
+    CodeGenerator::b(slot_ready);
+
+    L(external_target);
+    and_(w15, w9, A64CodeCache::kIndirectionExternalIndexMask);
+    ldr(x14,
+        ptr(x19, static_cast<uint32_t>(offsetof(
+                     A64BackendContext, external_indirection_table_base))));
+    lsl(x15, x15, 3);
+    add(x14, x14, x15);
+    ldr(x9, ptr(x14, static_cast<uint32_t>(0)));
+  }
+  CodeGenerator::b(slot_ready);
+
+  L(uncovered);
+  mov(x9, resolve_thunk);
+
+  L(slot_ready);
+  br(x9);
+
+  code_offsets.epilog = getSize();
+  code_offsets.tail = getSize();
+
+  EmitFunctionInfo func_info = {};
+  func_info.code_size.total = getSize();
+  func_info.code_size.prolog = code_offsets.body - code_offsets.prolog;
+  func_info.code_size.body = code_offsets.epilog - code_offsets.body;
+  func_info.code_size.epilog = code_offsets.tail - code_offsets.epilog;
+  func_info.code_size.tail = getSize() - code_offsets.tail;
+  func_info.prolog_stack_alloc_offset = 0;
+  func_info.stack_size = 0;
+  func_info.lr_save_offset = 0;
 
   return Emplace(func_info);
 }
@@ -2990,6 +3093,27 @@ bool A64Backend::Initialize(Processor* processor) {
     apply_strict_bool_prop("debug.xendroid.a64_peephole",
                            cvars::a64_codegen_peepholes,
                            "a64_codegen_peepholes");
+    apply_strict_bool_prop("debug.xendroid.a64_unified_fpcr_ftz",
+                           cvars::a64_unified_fpcr_ftz,
+                           "a64_unified_fpcr_ftz");
+    auto apply_int_prop = [](const char* prop_name, int32_t& target,
+                             const char* cvar_name, int32_t lo, int32_t hi) {
+      char prop_val[PROP_VALUE_MAX] = {};
+      if (__system_property_get(prop_name, prop_val) > 0) {
+        char* end = nullptr;
+        long v = std::strtol(prop_val, &end, 10);
+        if (end != prop_val && *end == '\0' && v >= lo && v <= hi) {
+          target = static_cast<int32_t>(v);
+          XELOGI("{}: {} = {}", prop_name, cvar_name, target);
+        }
+      }
+    };
+    apply_int_prop("debug.xendroid.a64_loop_max_blocks",
+                   cvars::a64_loop_promote_max_blocks,
+                   "a64_loop_promote_max_blocks", 1, 16);
+    apply_int_prop("debug.xendroid.a64_loop_max_regs",
+                   cvars::a64_loop_promote_max_regs,
+                   "a64_loop_promote_max_regs", 1, 10);
   }
 #endif
 
@@ -3033,6 +3157,9 @@ bool A64Backend::Initialize(Processor* processor) {
   patch_direct_call_thunk_ = thunk_emitter.EmitPatchDirectCallThunk();
   patch_indirect_call_pic_thunk_ =
       thunk_emitter.EmitPatchIndirectCallPicThunk();
+  if (code_cache_ && code_cache_->has_indirection_table()) {
+    indirection_jump_helper_ = thunk_emitter.EmitIndirectionJumpHelper();
+  }
   reemit_without_stack_skew_thunk_ =
       thunk_emitter.EmitReemitWithoutStackSkewThunk();
   void* g2h_post_call_full = nullptr;
@@ -3241,7 +3368,8 @@ void A64Backend::InitializeBackendContext(void* ctx) {
   std::memset(a64_ctx, 0, sizeof(A64BackendContext));
   a64_ctx->reserve_helper_ = &reserve_helper_;
   a64_ctx->Ox1000 = 0x1000;
-  a64_ctx->fpcr_fpu = DEFAULT_FPU_FPCR;
+  a64_ctx->fpcr_fpu =
+      cvars::a64_unified_fpcr_ftz ? DEFAULT_VMX_FPCR : DEFAULT_FPU_FPCR;
   a64_ctx->fpcr_vmx = DEFAULT_VMX_FPCR;
   a64_ctx->flags = (1U << kA64BackendNJMOn);  // NJM on by default
   a64_ctx->guest_tick_count = Clock::GetGuestTickCountPointer();
@@ -3261,6 +3389,14 @@ void A64Backend::InitializeBackendContext(void* ctx) {
       reinterpret_cast<uint64_t>(vmx_pow2_helper_);
   a64_ctx->vmx_log2_helper_address =
       reinterpret_cast<uint64_t>(vmx_log2_helper_);
+  a64_ctx->patch_direct_call_thunk_address =
+      reinterpret_cast<uint64_t>(patch_direct_call_thunk_);
+  a64_ctx->patch_indirect_call_pic_thunk_address =
+      reinterpret_cast<uint64_t>(patch_indirect_call_pic_thunk_);
+  a64_ctx->synchronize_guest_and_host_stack_helper_address =
+      reinterpret_cast<uint64_t>(synchronize_guest_and_host_stack_helper_);
+  a64_ctx->indirection_jump_helper_address =
+      reinterpret_cast<uint64_t>(indirection_jump_helper_);
   if (code_cache_ && code_cache_->encoded_indirection()) {
     a64_ctx->indirection_table_base_bias =
         code_cache_->indirection_table_base_bias();
@@ -3910,6 +4046,9 @@ void A64Backend::SetGuestRoundingMode(void* ctx, unsigned int mode) {
   A64BackendContext* bctx = BackendContextForGuestContext(ctx);
   uint32_t control = mode & 7;
   uint32_t fpcr_val = kGuestFpcrTable[control];
+  if (cvars::a64_unified_fpcr_ftz) {
+    fpcr_val |= DEFAULT_VMX_FPCR;
+  }
 #if XE_COMPILER_MSVC
   // MSVC ARM64 intrinsic: ARM64_FPCR = register ID 0x5A20.
   _WriteStatusReg(0x5A20, static_cast<uint64_t>(fpcr_val));

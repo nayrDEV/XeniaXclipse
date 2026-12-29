@@ -417,6 +417,7 @@ struct LoopAnalysisOptions {
   bool promote_vec128 = false;
   bool defer_stores_across_memory = false;
   uint32_t max_regs = 6;
+  uint32_t max_blocks = 4;
 };
 
 struct LoopPromotedSlot {
@@ -671,7 +672,9 @@ inline std::vector<LoopPlan> SelectPromotableLoops(
         worklist.push_back(latch);
       }
     }
-    bool too_large = loop_blocks.size() > 4;
+    const size_t max_loop_blocks =
+        std::clamp<size_t>(opts.max_blocks, 1u, 16u);
+    bool too_large = loop_blocks.size() > max_loop_blocks;
     while (!worklist.empty() && !too_large) {
       const uint32_t cur = worklist.back();
       worklist.pop_back();
@@ -682,7 +685,7 @@ inline std::vector<LoopPlan> SelectPromotableLoops(
         if (!in_loop[p]) {
           in_loop[p] = true;
           loop_blocks.push_back(p);
-          if (loop_blocks.size() > 4) {
+          if (loop_blocks.size() > max_loop_blocks) {
             too_large = true;
             break;
           }
@@ -690,7 +693,8 @@ inline std::vector<LoopPlan> SelectPromotableLoops(
         }
       }
     }
-    if (too_large || loop_blocks.empty() || loop_blocks.size() > 4) {
+    if (too_large || loop_blocks.empty() ||
+        loop_blocks.size() > max_loop_blocks) {
       continue;
     }
 
@@ -877,14 +881,15 @@ inline std::vector<LoopPlan> SelectPromotableLoops(
     //   use x28(6), x27(5), x26(4) first (<= 3 if ClobbersVolatileGprs),
     //   then x25(3), x24(2) if !ClobbersVolatileGprs (<= 5).
     // - VEC/FPR pool (indices 0..27 = v4..v31):
-    //   use v31(27), v30(26), v29(25), v28(24) (<= 4).
-    // - Global cap: min(6, max_regs).
+    //   use v31(27)..v24(20) (<= 8, leaving v4..v23 = 20 regs for local RA).
+    // - Global cap: min(10, max_regs).
     static constexpr std::array<uint32_t, 5> kGprRegPool = {6u, 5u, 4u, 3u, 2u};
-    static constexpr std::array<uint32_t, 4> kVecRegPool = {27u, 26u, 25u, 24u};
+    static constexpr std::array<uint32_t, 8> kVecRegPool = {
+        27u, 26u, 25u, 24u, 23u, 22u, 21u, 20u};
 
-    const uint32_t global_cap = std::min<uint32_t>(6u, opts.max_regs);
+    const uint32_t global_cap = std::min<uint32_t>(10u, opts.max_regs);
     const uint32_t gpr_cap = clobbers_volatile_gprs ? 3u : 5u;
-    const uint32_t vec_cap = 4u;
+    const uint32_t vec_cap = static_cast<uint32_t>(kVecRegPool.size());
 
     uint32_t used_gpr = 0;
     uint32_t used_vec = 0;
